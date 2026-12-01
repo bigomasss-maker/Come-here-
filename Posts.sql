@@ -1,154 +1,132 @@
+
 /* ==================================
-   COME HERE — POSTS SYSTEM
-   Part 10
+   COME HERE — POSTS DATABASE
+   PART 11
 ================================== */
 
-(function () {
-  "use strict";
+-- 1. CREATE POSTS TABLE
 
-  const TABLE = "posts";
+CREATE TABLE IF NOT EXISTS public.posts (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
 
-  function getDB() {
-    if (
-      !window.isComeHereSupabaseReady ||
-      !window.comeHereSupabase
-    ) {
-      throw new Error("Supabase is not connected.");
-    }
+    user_id UUID NOT NULL
+        REFERENCES auth.users(id)
+        ON DELETE CASCADE,
 
-    return window.comeHereSupabase;
-  }
+    content TEXT DEFAULT '',
 
-  async function getCurrentUser() {
-    const db = getDB();
+    post_type TEXT NOT NULL
+        CHECK (post_type IN ('post', 'reel')),
 
-    const { data, error } = await db.auth.getUser();
+    media_type TEXT NOT NULL DEFAULT 'text'
+        CHECK (media_type IN ('text', 'image', 'video')),
 
-    if (error) throw error;
+    media_url TEXT,
 
-    if (!data.user) {
-      throw new Error("Please login first.");
-    }
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW(),
 
-    return data.user;
-  }
+    CONSTRAINT valid_reel CHECK (
+        post_type <> 'reel'
+        OR media_type = 'video'
+    ),
 
-  // CREATE POST OR REEL
-  async function createPost(postData) {
-    const db = getDB();
-    const user = await getCurrentUser();
+    CONSTRAINT post_has_content CHECK (
+        length(trim(content)) > 0
+        OR media_url IS NOT NULL
+    )
+);
 
-    if (!postData || typeof postData !== "object") {
-      throw new Error("Invalid post information.");
-    }
 
-    const postType = postData.post_type;
+-- 2. ENABLE ROW LEVEL SECURITY
 
-    if (!["post", "reel"].includes(postType)) {
-      throw new Error("Choose post or reel.");
-    }
+ALTER TABLE public.posts
+ENABLE ROW LEVEL SECURITY;
 
-    const content = String(postData.content || "").trim();
-    const mediaUrl = postData.media_url || null;
-    const mediaType = postData.media_type || "text";
 
-    if (!content && !mediaUrl) {
-      throw new Error("Add text or media before posting.");
-    }
+-- 3. REMOVE OLD POLICIES
 
-    if (content.length > 5000) {
-      throw new Error("Your text is too long.");
-    }
+DROP POLICY IF EXISTS "Users can view posts"
+ON public.posts;
 
-    if (!["text", "image", "video"].includes(mediaType)) {
-      throw new Error("Unsupported media type.");
-    }
+DROP POLICY IF EXISTS "Users can create own posts"
+ON public.posts;
 
-    if (mediaUrl) {
-      let parsedUrl;
+DROP POLICY IF EXISTS "Users can update own posts"
+ON public.posts;
 
-      try {
-        parsedUrl = new URL(mediaUrl);
-      } catch {
-        throw new Error("Invalid media URL.");
-      }
+DROP POLICY IF EXISTS "Users can delete own posts"
+ON public.posts;
 
-      if (parsedUrl.protocol !== "https:") {
-        throw new Error("Media URL must use HTTPS.");
-      }
-    }
 
-    if (postType === "reel" && mediaType !== "video") {
-      throw new Error("A Reel must contain a video.");
-    }
+-- 4. VIEW POSTS
 
-    const newPost = {
-      user_id: user.id,
-      content: content,
-      post_type: postType,
-      media_type: mediaType,
-      media_url: mediaUrl
-    };
+CREATE POLICY "Users can view posts"
+ON public.posts
+FOR SELECT
+TO authenticated
+USING (true);
 
-    const { data, error } = await db
-      .from(TABLE)
-      .insert(newPost)
-      .select()
-      .single();
 
-    if (error) throw error;
+-- 5. CREATE OWN POSTS
 
-    return data;
-  }
+CREATE POLICY "Users can create own posts"
+ON public.posts
+FOR INSERT
+TO authenticated
+WITH CHECK (auth.uid() = user_id);
 
-  // GET MY POSTS
-  async function getMyPosts() {
-    const db = getDB();
-    const user = await getCurrentUser();
 
-    const { data, error } = await db
-      .from(TABLE)
-      .select("*")
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: false });
+-- 6. UPDATE OWN POSTS
 
-    if (error) throw error;
+CREATE POLICY "Users can update own posts"
+ON public.posts
+FOR UPDATE
+TO authenticated
+USING (auth.uid() = user_id)
+WITH CHECK (auth.uid() = user_id);
 
-    return data;
-  }
 
-  // DELETE MY POST
-  async function deletePost(postId) {
-    const db = getDB();
-    const user = await getCurrentUser();
+-- 7. DELETE OWN POSTS
 
-    if (!postId) {
-      throw new Error("Post ID is required.");
-    }
+CREATE POLICY "Users can delete own posts"
+ON public.posts
+FOR DELETE
+TO authenticated
+USING (auth.uid() = user_id);
 
-    const { data, error } = await db
-      .from(TABLE)
-      .delete()
-      .eq("id", postId)
-      .eq("user_id", user.id)
-      .select("id");
 
-    if (error) throw error;
+-- 8. AUTOMATIC UPDATED_AT
 
-    if (!data || data.length === 0) {
-      throw new Error("Post not found or you cannot delete it.");
-    }
+CREATE OR REPLACE FUNCTION
+public.update_post_timestamp()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    NEW.updated_at = NOW();
+    RETURN NEW;
+END;
+$$;
 
-    return true;
-  }
 
-  // EXPORT FUNCTIONS
-  window.ComeHerePosts = {
-    create: createPost,
-    getMine: getMyPosts,
-    delete: deletePost
-  };
+DROP TRIGGER IF EXISTS post_updated_at
+ON public.posts;
 
-  console.log("Come Here: Posts system loaded.");
+CREATE TRIGGER post_updated_at
+BEFORE UPDATE ON public.posts
+FOR EACH ROW
+EXECUTE FUNCTION public.update_post_timestamp();
 
-})();
+
+-- 9. DATABASE PERMISSIONS
+
+GRANT SELECT, INSERT, UPDATE, DELETE
+ON public.posts
+TO authenticated;
+
+
+-- 10. FINISH
+
+SELECT 'Come Here posts database ready!'
+AS status;

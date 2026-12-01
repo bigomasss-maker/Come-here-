@@ -1,0 +1,223 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#10152B">
+  <title>Come Here — Create Account</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    body {
+      min-height: 100vh;
+      margin: 0;
+      padding: 25px 16px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: #10152B;
+      color: white;
+      font-family: Arial, sans-serif;
+    }
+    .signup-card {
+      width: 100%;
+      max-width: 430px;
+      padding: 26px;
+      background: #191F3B;
+      border: 1px solid #343B61;
+      border-radius: 22px;
+      box-sizing: border-box;
+    }
+    .brand {
+      text-align: center;
+      font-size: 32px;
+      font-weight: bold;
+      margin-bottom: 8px;
+    }
+    .brand span { color: #42C8FF; }
+    .intro {
+      text-align: center;
+      color: #AAB2D0;
+      margin-bottom: 24px;
+    }
+    label {
+      display: block;
+      margin: 14px 0 7px;
+      font-size: 14px;
+    }
+    input {
+      width: 100%;
+      padding: 13px;
+      box-sizing: border-box;
+      border-radius: 11px;
+      border: 1px solid #41496D;
+      background: #10152B;
+      color: white;
+      font-size: 15px;
+      outline: none;
+    }
+    input:focus { border-color: #42C8FF; }
+    input[type="file"] { padding: 10px; }
+    button {
+      width: 100%;
+      margin-top: 20px;
+      padding: 15px;
+      border: 0;
+      border-radius: 11px;
+      background: linear-gradient(100deg,#7957FF,#5B72FF);
+      color: white;
+      font-weight: bold;
+      font-size: 16px;
+      cursor: pointer;
+    }
+    .login-link {
+      text-align: center;
+      color: #AAB2D0;
+      margin-top: 20px;
+      font-size: 14px;
+    }
+    a { color: #42C8FF; text-decoration: none; }
+    #preview {
+      display: none;
+      width: 85px;
+      height: 85px;
+      border-radius: 50%;
+      object-fit: cover;
+      margin: 12px auto;
+      border: 2px solid #42C8FF;
+    }
+    #message {
+      text-align: center;
+      color: #42C8FF;
+      font-size: 14px;
+      margin-top: 14px;
+    }
+  </style>
+</head>
+<body>
+
+  <main class="signup-card">
+    <div class="brand">come <span>here</span></div>
+    <p class="intro">Create your account and join Come Here.</p>
+
+    <form id="signupForm">
+
+      <label for="photo">Profile picture</label>
+      <input id="photo" type="file" accept="image/*">
+      <img id="preview" alt="Profile picture preview">
+
+      <label for="fullname">Full name</label>
+      <input id="fullname" type="text"
+        placeholder="Enter your full name" required maxlength="80">
+
+      <label for="username">Username</label>
+      <input id="username" type="text"
+        placeholder="Choose a username" required
+        minlength="3" maxlength="24"
+        pattern="[A-Za-z0-9_]+">
+
+      <label for="birthdate">Date of birth</label>
+      <input id="birthdate" type="date" required>
+
+      <label for="email">Email address</label>
+      <input id="email" type="email"
+        placeholder="Enter your email" required>
+
+      <label for="password">Password</label>
+      <input id="password" type="password"
+        placeholder="Create a password" required minlength="8">
+
+      <label for="confirmPassword">Confirm password</label>
+      <input id="confirmPassword" type="password"
+        placeholder="Enter password again" required minlength="8">
+
+      <button type="submit" id="createButton">
+        Create account
+      </button>
+    </form>
+
+    <div id="message" role="status"></div>
+
+    <p class="login-link">
+      Already have an account?
+      <a href="index.html">Log in</a>
+    </p>
+  </main>
+
+  <script src="supabase.js"></script>
+  <script src="auth.js"></script>
+
+  <script>
+    const photo = document.getElementById("photo");
+    const preview = document.getElementById("preview");
+
+    photo.addEventListener("change", () => {
+      const file = photo.files[0];
+      if (!file) return;
+
+      if (!file.type.startsWith("image/")) {
+        photo.value = "";
+        return;
+      }
+
+      if (file.size > 5 * 1024 * 1024) {
+        alert("Please choose an image smaller than 5 MB.");
+        photo.value = "";
+        return;
+      }
+
+      preview.src = URL.createObjectURL(file);
+      preview.style.display = "block";
+    });
+
+    document.getElementById("signupForm")
+      .addEventListener("submit", async (event) => {
+        event.preventDefault();
+
+        const password = document.getElementById("password").value;
+        const confirm = document.getElementById("confirmPassword").value;
+        const message = document.getElementById("message");
+
+        if (password !== confirm) {
+          message.textContent = "Passwords do not match.";
+          return;
+        }
+
+        const birthdate = document.getElementById("birthdate").value;
+        if (new Date(birthdate) > new Date()) {
+          message.textContent = "Please enter a valid birth date.";
+          return;
+        }
+
+        if (typeof window.createComeHereAccount !== "function") {
+          message.textContent =
+            "Account service is not connected yet. We will connect it in the next code part.";
+          return;
+        }
+
+        const button = document.getElementById("createButton");
+        button.disabled = true;
+        message.textContent = "Creating your account...";
+
+        try {
+          await window.createComeHereAccount({
+            fullName: document.getElementById("fullname").value.trim(),
+            username: document.getElementById("username").value.trim(),
+            birthdate,
+            email: document.getElementById("email").value.trim(),
+            password,
+            photo: photo.files[0] || null
+          });
+
+          message.textContent =
+            "Account request submitted. Check your email for verification.";
+        } catch (error) {
+          message.textContent = error.message || "Something went wrong.";
+        } finally {
+          button.disabled = false;
+        }
+      });
+  </script>
+
+</body>
+</html>

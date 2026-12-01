@@ -1,17 +1,24 @@
+
 /* ==================================
    COME HERE — SUPABASE CONNECTION
-   Part 6
 ================================== */
 
 (function () {
   "use strict";
 
-  // Supabase project credentials
-  const SUPABASE_URL = "YOUR_SUPABASE_URL";
-  const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
+  // Supabase project URL
+  const SUPABASE_URL =
+    "https://vndmprdfibbmnhkpfjwt.supabase.co";
 
-  // Check that Supabase library is loaded
-  if (!window.supabase || !window.supabase.createClient) {
+  // Supabase Publishable Key
+  const SUPABASE_ANON_KEY =
+    "SHIRA_PUBLISHABLE_KEY_YAWE_HANO";
+
+  // Check Supabase library
+  if (
+    !window.supabase ||
+    !window.supabase.createClient
+  ) {
     console.error(
       "Come Here: Supabase library is not loaded."
     );
@@ -21,13 +28,14 @@
     return;
   }
 
-  // Check credentials
+  // Check API credentials
   if (
-    SUPABASE_URL === "YOUR_SUPABASE_URL" ||
-    SUPABASE_ANON_KEY === "YOUR_SUPABASE_ANON_KEY"
+    !SUPABASE_URL ||
+    SUPABASE_ANON_KEY ===
+      "SHIRA_PUBLISHABLE_KEY_YAWE_HANO"
   ) {
-    console.warn(
-      "Come Here: Add your Supabase URL and anon key."
+    console.error(
+      "Come Here: Supabase Publishable Key is missing."
     );
 
     window.comeHereSupabase = null;
@@ -35,8 +43,8 @@
     return;
   }
 
+  // Connect to Supabase
   try {
-    // Create shared Supabase connection
     window.comeHereSupabase =
       window.supabase.createClient(
         SUPABASE_URL,

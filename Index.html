@@ -1,0 +1,162 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>come here</title>
+<style>
+*{box-sizing:border-box}
+:root{--bg:#080d20;--panel:#121d38;--accent:#477bff;--fg:#fff}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--fg);font-family:Arial,sans-serif;transition:.3s}
+.top{display:flex;justify-content:flex-end;gap:9px;padding:16px}
+select{background:var(--panel);color:var(--fg);border:1px solid #526080;border-radius:9px;padding:9px}
+main{width:90%;max-width:370px;margin:35px auto;text-align:center}
+h1{font-size:34px;margin:12px 0}
+.sub{color:#aebbd8;margin-bottom:28px}
+input,button{width:100%;padding:14px;margin:8px 0;border:0;border-radius:11px;font-size:16px}
+input{background:var(--panel);color:var(--fg);outline:1px solid #344363}
+button{background:var(--accent);color:white;font-weight:bold;cursor:pointer}
+.google{background:white;color:#222}
+a{color:#91b2ff;text-decoration:none}
+.small{font-size:14px;color:#b6c1d9}
+#message{font-size:13px;min-height:20px;color:#a9d5ff}
+.sky{height:125px;margin-top:18px;border-radius:16px;overflow:hidden;position:relative;background:radial-gradient(ellipse at bottom,#263c83,#080e24 75%)}
+.star{position:absolute;width:3px;height:3px;border-radius:50%;background:white;box-shadow:0 0 7px white;animation:twinkle 1.8s infinite alternate}
+.shoot{position:absolute;top:25px;left:-70px;width:65px;height:2px;background:linear-gradient(90deg,transparent,white,#9ceaff);transform:rotate(25deg);animation:shoot 5s linear infinite}
+.shoot.two{top:75px;animation-delay:2.5s;animation-duration:7s}
+@keyframes twinkle{to{opacity:.2;transform:scale(.5)}}
+@keyframes shoot{0%{left:-70px;opacity:0}10%{opacity:1}40%,100%{left:110%;opacity:0}}
+@media(prefers-reduced-motion:reduce){.star,.shoot{animation:none}}
+</style>
+</head>
+<body>
+<header class="top">
+<select id="language" aria-label="Language">
+<option value="en">English</option>
+<option value="rn">Kirundi</option>
+<option value="sw">Kiswahili</option>
+<option value="fr">Français</option>
+<option value="ar">العربية</option>
+<option value="am">Amharic</option>
+<option value="ha">Hausa</option>
+<option value="yo">Yorùbá</option>
+<option value="ig">Igbo</option>
+<option value="zu">isiZulu</option>
+<option value="xh">isiXhosa</option>
+<option value="af">Afrikaans</option>
+<option value="so">Soomaali</option>
+<option value="om">Oromo</option>
+<option value="rw">Kinyarwanda</option>
+<option value="mg">Malagasy</option>
+<option value="sn">Shona</option>
+<option value="wo">Wolof</option>
+<option value="lg">Luganda</option>
+<option value="pt">Português</option>
+</select>
+<select id="theme" aria-label="Color theme">
+<option value="blue">🔵 Blue</option>
+<option value="purple">🟣 Purple</option>
+<option value="green">🟢 Green</option>
+<option value="red">🔴 Red</option>
+<option value="dark">⚫ Dark</option>
+</select>
+</header>
+
+<main>
+<h1>come here</h1>
+<p class="sub" id="welcome">Welcome back</p>
+
+<form id="loginForm">
+<input id="email" type="email" placeholder="Email address" autocomplete="email" required>
+<input id="password" type="password" placeholder="Password" autocomplete="current-password" required>
+<button type="submit" id="loginBtn">Login</button>
+</form>
+
+<p class="small"><a href="#" id="forgot">Forgot password?</a></p>
+<button class="google" id="googleBtn">Continue with Google</button>
+<p class="small">New here? <a href="signup.html">Sign up</a></p>
+<div id="message" role="status"></div>
+
+<div class="sky" aria-hidden="true">
+<div class="star" style="left:8%;top:20%"></div>
+<div class="star" style="left:20%;top:65%"></div>
+<div class="star" style="left:35%;top:30%"></div>
+<div class="star" style="left:48%;top:75%"></div>
+<div class="star" style="left:60%;top:18%"></div>
+<div class="star" style="left:73%;top:55%"></div>
+<div class="star" style="left:86%;top:25%"></div>
+<div class="star" style="left:94%;top:75%"></div>
+<div class="shoot"></div>
+<div class="shoot two"></div>
+</div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SUPABASE_URL="YOUR_SUPABASE_URL";
+const SUPABASE_ANON_KEY="YOUR_SUPABASE_ANON_KEY";
+const db=supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+
+const messages={
+en:{welcome:"Welcome back",email:"Email address",password:"Password",login:"Login",forgot:"Forgot password?",google:"Continue with Google",new:"New here?"},
+rn:{welcome:"Turakunezerewe kukubona",email:"Email yawe",password:"Ijambobanga",login:"Injira",forgot:"Wibagiye ijambobanga?",google:"Bandanya na Google",new:"Uri mushasha?"},
+sw:{welcome:"Karibu tena",email:"Barua pepe",password:"Nenosiri",login:"Ingia",forgot:"Umesahau nenosiri?",google:"Endelea na Google",new:"Mgeni hapa?"},
+fr:{welcome:"Bon retour",email:"Adresse e-mail",password:"Mot de passe",login:"Connexion",forgot:"Mot de passe oublié ?",google:"Continuer avec Google",new:"Nouveau ici ?"}
+};
+function translate(){
+ const m=messages[language.value]||messages.en;
+ welcome.textContent=m.welcome;
+ email.placeholder=m.email;
+ password.placeholder=m.password;
+ loginBtn.textContent=m.login;
+ forgot.textContent=m.forgot;
+ googleBtn.textContent=m.google;
+ document.querySelector("main .small:last-of-type").firstChild.textContent=m.new+" ";
+}
+language.addEventListener("change",translate);
+
+const themes={
+blue:["#080d20","#121d38","#477bff"],
+purple:["#10091f","#25143d","#9a65ff"],
+green:["#061a17","#10352c","#20a879"],
+red:["#1b090e","#391521","#e34d70"],
+dark:["#080808","#202020","#777777"]
+};
+theme.addEventListener("change",()=>{
+ const t=themes[theme.value];
+ document.documentElement.style.setProperty("--bg",t[0]);
+ document.documentElement.style.setProperty("--panel",t[1]);
+ document.documentElement.style.setProperty("--accent",t[2]);
+});
+
+loginForm.addEventListener("submit",async e=>{
+ e.preventDefault();
+ message.textContent="Signing in...";
+ const {error}=await db.auth.signInWithPassword({
+  email:email.value.trim(),password:password.value
+ });
+ message.textContent=error?error.message:"Login successful.";
+ if(!error) location.href="home.html";
+});
+
+forgot.addEventListener("click",async e=>{
+ e.preventDefault();
+ if(!email.value.trim()){message.textContent="Enter your email first.";return;}
+ message.textContent="Sending reset link...";
+ const {error}=await db.auth.resetPasswordForEmail(email.value.trim());
+ message.textContent=error?error.message:"Check your email for the reset link.";
+});
+
+googleBtn.addEventListener("click",async()=>{
+ message.textContent="Connecting to Google...";
+ const {error}=await db.auth.signInWithOAuth({
+  provider:"google",
+  options:{redirectTo:location.origin+"/"}
+ });
+ if(error) message.textContent=error.message;
+});
+translate();
+</script>
+</body>
+</html>

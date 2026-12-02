@@ -99,9 +99,80 @@
     });
   }
 
+  // ADD AUTHOR, LIKE AND COMMENT INFORMATION TO A LIST OF POSTS
+  // Uses 3 requests for the whole page instead of 3 per post.
+  async function enrichPosts(posts) {
+    const db = getDB();
+    const user = await getCurrentUser();
+
+    if (!posts || posts.length === 0) return [];
+
+    const postIds = posts.map((post) => post.id);
+    const authorIds = posts.map((post) => post.user_id);
+
+    const [authors, likesResult, commentsResult] =
+      await Promise.all([
+        window.ComeHereProfile
+          ? window.ComeHereProfile.getPublic(authorIds)
+          : Promise.resolve({}),
+
+        db
+          .from("likes")
+          .select("post_id, user_id")
+          .in("post_id", postIds),
+
+        db
+          .from("comments")
+          .select("post_id")
+          .in("post_id", postIds)
+      ]);
+
+    if (likesResult.error) throw likesResult.error;
+    if (commentsResult.error) throw commentsResult.error;
+
+    const likeCount = {};
+    const likedByMe = {};
+    const commentCount = {};
+
+    (likesResult.data || []).forEach((like) => {
+      likeCount[like.post_id] =
+        (likeCount[like.post_id] || 0) + 1;
+
+      if (like.user_id === user.id) {
+        likedByMe[like.post_id] = true;
+      }
+    });
+
+    (commentsResult.data || []).forEach((comment) => {
+      commentCount[comment.post_id] =
+        (commentCount[comment.post_id] || 0) + 1;
+    });
+
+    return posts.map((post) => ({
+      ...post,
+      author: authors[post.user_id] || null,
+      like_count: likeCount[post.id] || 0,
+      liked_by_me: Boolean(likedByMe[post.id]),
+      comment_count: commentCount[post.id] || 0,
+      is_mine: post.user_id === user.id
+    }));
+  }
+
+  // LOAD FEED WITH EVERYTHING NEEDED TO DRAW IT
+  async function getFeedEnriched(options = {}) {
+    const result = await getFeed(options);
+
+    return {
+      ...result,
+      posts: await enrichPosts(result.posts)
+    };
+  }
+
   // EXPORT FUNCTIONS
   window.ComeHereFeed = {
     get: getFeed,
+    getEnriched: getFeedEnriched,
+    enrich: enrichPosts,
     getPosts: getPosts,
     getReels: getReels,
     loadMore: loadMore,

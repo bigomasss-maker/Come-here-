@@ -184,12 +184,73 @@
     return true;
   }
 
+  // GET EVERY FRIENDSHIP ROW I AM PART OF (pending and accepted)
+  // Used to show "Add friend", "Request sent" or "Friends" correctly.
+  async function getRelations() {
+    const db = getDB();
+    const user = await getCurrentUser();
+
+    const { data, error } = await db
+      .from(TABLE)
+      .select("*")
+      .or(
+        `user_id.eq.${user.id},friend_id.eq.${user.id}`
+      );
+
+    if (error) throw error;
+
+    const relations = {};
+
+    (data || []).forEach((row) => {
+      const otherId =
+        row.user_id === user.id ? row.friend_id : row.user_id;
+
+      let state = "friends";
+
+      if (row.status === "pending") {
+        state =
+          row.user_id === user.id ? "sent" : "received";
+      }
+
+      relations[otherId] = {
+        id: row.id,
+        state: state
+      };
+    });
+
+    return relations;
+  }
+
+  // CANCEL A REQUEST I SENT
+  async function cancelRequest(friendId) {
+    const db = getDB();
+    const user = await getCurrentUser();
+
+    const { data, error } = await db
+      .from(TABLE)
+      .delete()
+      .eq("user_id", user.id)
+      .eq("friend_id", friendId)
+      .eq("status", "pending")
+      .select("id");
+
+    if (error) throw error;
+
+    if (!data || data.length === 0) {
+      throw new Error("Request not found.");
+    }
+
+    return true;
+  }
+
   // EXPORT FUNCTIONS
   window.ComeHereFriends = {
     sendRequest,
     acceptRequest,
     rejectRequest,
+    cancelRequest,
     getIncomingRequests,
+    getRelations,
     getFriends,
     removeFriend
   };

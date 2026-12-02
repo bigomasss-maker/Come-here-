@@ -154,11 +154,73 @@
     return true;
   }
 
+  // GET SAFE PUBLIC INFORMATION FOR MANY USERS
+  // Returns an object like { userId: { id, full_name, username, ... } }
+  // Needs profiles_public.sql. If it is missing, returns an empty object
+  // so the app still works (names fall back to "Member").
+  async function getPublicProfiles(userIds) {
+    const db = getDB();
+
+    const ids = Array.from(new Set(userIds || [])).filter(Boolean);
+
+    if (ids.length === 0) return {};
+
+    const { data, error } = await db
+      .from("public_profiles")
+      .select("id, full_name, username, bio, avatar_url")
+      .in("id", ids);
+
+    if (error) {
+      console.warn(
+        "Come Here: public_profiles is not available. Run profiles_public.sql.",
+        error.message
+      );
+      return {};
+    }
+
+    const map = {};
+
+    (data || []).forEach((profile) => {
+      map[profile.id] = profile;
+    });
+
+    return map;
+  }
+
+  // SEARCH MEMBERS BY NAME OR USERNAME
+  async function searchProfiles(text) {
+    const db = getDB();
+    const user = await getCurrentUser();
+
+    // Remove characters that have a special meaning in the filter
+    const cleaned = String(text || "")
+      .trim()
+      .replace(/[%_,()*\\]/g, "")
+      .slice(0, 40);
+
+    if (cleaned.length < 2) return [];
+
+    const { data, error } = await db
+      .from("public_profiles")
+      .select("id, full_name, username, bio, avatar_url")
+      .or(
+        `username.ilike.%${cleaned}%,full_name.ilike.%${cleaned}%`
+      )
+      .neq("id", user.id)
+      .limit(20);
+
+    if (error) throw error;
+
+    return data || [];
+  }
+
   // EXPORT PROFILE FUNCTIONS
   window.ComeHereProfile = {
     get: getProfile,
     save: saveProfile,
     update: updateProfile,
+    getPublic: getPublicProfiles,
+    search: searchProfiles,
     isUsernameAvailable,
     delete: deleteProfile
   };

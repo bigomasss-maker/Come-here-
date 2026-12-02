@@ -29,7 +29,7 @@
       email,
       password,
       dateOfBirth
-    } = userData;
+    } = userData || {};
 
     if (
       !fullName ||
@@ -41,20 +41,72 @@
       throw new Error("Please complete all required fields.");
     }
 
+    const cleanUsername = username.trim().toLowerCase();
+
+    if (!/^[a-z0-9_]{3,20}$/.test(cleanUsername)) {
+      throw new Error(
+        "Username must be 3–20 characters using letters, numbers or underscores."
+      );
+    }
+
+    // Check the username is free. If profiles_public.sql has not
+    // been run yet this check is skipped and signup still works.
+    try {
+      const { data: free, error: freeError } = await db.rpc(
+        "username_available",
+        { check_username: cleanUsername }
+      );
+
+      if (!freeError && free === false) {
+        throw new Error("This username is already taken.");
+      }
+    } catch (checkError) {
+      if (checkError.message === "This username is already taken.") {
+        throw checkError;
+      }
+    }
+
     const { data, error } = await db.auth.signUp({
       email: email.trim(),
       password: password,
       options: {
         data: {
           full_name: fullName.trim(),
-          username: username.trim(),
+          username: cleanUsername,
           date_of_birth: dateOfBirth
         },
-        emailRedirectTo: window.location.origin
+        emailRedirectTo: window.location.origin + "/home.html"
       }
     });
 
     if (error) throw error;
+
+    // Upload the profile photo only when a session exists.
+    // If email confirmation is required there is no session yet,
+    // so the photo can be added later from the Profile tab.
+    if (
+      data &&
+      data.session &&
+      data.user &&
+      userData.photo &&
+      window.ComeHereStorage
+    ) {
+      try {
+        const uploaded = await window.ComeHereStorage.upload(
+          userData.photo
+        );
+
+        await db
+          .from("profiles")
+          .update({ avatar_url: uploaded.media_url })
+          .eq("id", data.user.id);
+      } catch (photoError) {
+        console.warn(
+          "Come Here: profile photo was not saved.",
+          photoError
+        );
+      }
+    }
 
     return data;
   }

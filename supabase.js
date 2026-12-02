@@ -6,15 +6,12 @@
 (function () {
   "use strict";
 
-  // Supabase project URL
   const SUPABASE_URL =
     "https://vndmprdfibbmnhkpfjwt.supabase.co";
 
-  // Supabase Publishable Key
   const SUPABASE_ANON_KEY =
-    "SHIRA_PUBLISHABLE_KEY_YAWE_HANO";
+    "sb_publishable_PCfW9ENlTnRzGCYMzwwqbw_5lGNuN9K";
 
-  // Check Supabase library
   if (
     !window.supabase ||
     !window.supabase.createClient
@@ -28,22 +25,6 @@
     return;
   }
 
-  // Check API credentials
-  if (
-    !SUPABASE_URL ||
-    SUPABASE_ANON_KEY ===
-      "SHIRA_PUBLISHABLE_KEY_YAWE_HANO"
-  ) {
-    console.error(
-      "Come Here: Supabase Publishable Key is missing."
-    );
-
-    window.comeHereSupabase = null;
-    window.isComeHereSupabaseReady = false;
-    return;
-  }
-
-  // Connect to Supabase
   try {
     window.comeHereSupabase =
       window.supabase.createClient(
@@ -54,7 +35,7 @@
     window.isComeHereSupabaseReady = true;
 
     console.log(
-      "Come Here: Supabase connected successfully."
+      "Come Here: Supabase client initialized."
     );
 
   } catch (error) {

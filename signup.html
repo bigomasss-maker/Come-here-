@@ -2,222 +2,372 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#10152B">
-  <title>Come Here — Create Account</title>
-  <link rel="stylesheet" href="style.css">
-  <style>
-    body {
-      min-height: 100vh;
-      margin: 0;
-      padding: 25px 16px;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      background: #10152B;
-      color: white;
-      font-family: Arial, sans-serif;
-    }
-    .signup-card {
-      width: 100%;
-      max-width: 430px;
-      padding: 26px;
-      background: #191F3B;
-      border: 1px solid #343B61;
-      border-radius: 22px;
-      box-sizing: border-box;
-    }
-    .brand {
-      text-align: center;
-      font-size: 32px;
-      font-weight: bold;
-      margin-bottom: 8px;
-    }
-    .brand span { color: #42C8FF; }
-    .intro {
-      text-align: center;
-      color: #AAB2D0;
-      margin-bottom: 24px;
-    }
-    label {
-      display: block;
-      margin: 14px 0 7px;
-      font-size: 14px;
-    }
-    input {
-      width: 100%;
-      padding: 13px;
-      box-sizing: border-box;
-      border-radius: 11px;
-      border: 1px solid #41496D;
-      background: #10152B;
-      color: white;
-      font-size: 15px;
-      outline: none;
-    }
-    input:focus { border-color: #42C8FF; }
-    input[type="file"] { padding: 10px; }
-    button {
-      width: 100%;
-      margin-top: 20px;
-      padding: 15px;
-      border: 0;
-      border-radius: 11px;
-      background: linear-gradient(100deg,#7957FF,#5B72FF);
-      color: white;
-      font-weight: bold;
-      font-size: 16px;
-      cursor: pointer;
-    }
-    .login-link {
-      text-align: center;
-      color: #AAB2D0;
-      margin-top: 20px;
-      font-size: 14px;
-    }
-    a { color: #42C8FF; text-decoration: none; }
-    #preview {
-      display: none;
-      width: 85px;
-      height: 85px;
-      border-radius: 50%;
-      object-fit: cover;
-      margin: 12px auto;
-      border: 2px solid #42C8FF;
-    }
-    #message {
-      text-align: center;
-      color: #42C8FF;
-      font-size: 14px;
-      margin-top: 14px;
-    }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#10152B">
+<title>Come Here — Create Account</title>
+
+<!-- SUPABASE LIBRARY MUST LOAD FIRST -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="supabase.js"></script>
+<script src="auth.js"></script>
+
+<style>
+*{box-sizing:border-box}
+
+body{
+  min-height:100vh;
+  margin:0;
+  padding:25px 16px;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  background:#10152B;
+  color:white;
+  font-family:Arial,sans-serif;
+}
+
+.signup-card{
+  width:100%;
+  max-width:430px;
+  padding:26px;
+  background:#191F3B;
+  border:1px solid #343B61;
+  border-radius:22px;
+}
+
+.brand{
+  text-align:center;
+  font-size:32px;
+  font-weight:bold;
+  margin-bottom:8px;
+}
+
+.brand span{color:#42C8FF}
+
+.intro{
+  text-align:center;
+  color:#AAB2D0;
+  margin-bottom:24px;
+}
+
+label{
+  display:block;
+  margin:14px 0 7px;
+  font-size:14px;
+}
+
+input{
+  width:100%;
+  padding:13px;
+  border-radius:11px;
+  border:1px solid #41496D;
+  background:#10152B;
+  color:white;
+  font-size:15px;
+  outline:none;
+}
+
+input:focus{border-color:#42C8FF}
+input[type="file"]{padding:10px}
+
+button{
+  width:100%;
+  margin-top:20px;
+  padding:15px;
+  border:0;
+  border-radius:11px;
+  background:linear-gradient(100deg,#7957FF,#5B72FF);
+  color:white;
+  font-weight:bold;
+  font-size:16px;
+  cursor:pointer;
+}
+
+button:disabled{
+  opacity:.6;
+  cursor:not-allowed;
+}
+
+.login-link{
+  text-align:center;
+  color:#AAB2D0;
+  margin-top:20px;
+  font-size:14px;
+}
+
+a{color:#42C8FF;text-decoration:none}
+
+#preview{
+  display:none;
+  width:85px;
+  height:85px;
+  border-radius:50%;
+  object-fit:cover;
+  margin:12px auto;
+  border:2px solid #42C8FF;
+}
+
+#message{
+  text-align:center;
+  color:#42C8FF;
+  font-size:14px;
+  margin-top:14px;
+  overflow-wrap:anywhere;
+}
+</style>
 </head>
+
 <body>
 
-  <main class="signup-card">
-    <div class="brand">come <span>here</span></div>
-    <p class="intro">Create your account and join Come Here.</p>
+<main class="signup-card">
 
-    <form id="signupForm">
+  <div class="brand">come <span>here</span></div>
 
-      <label for="photo">Profile picture</label>
-      <input id="photo" type="file" accept="image/*">
-      <img id="preview" alt="Profile picture preview">
+  <p class="intro">
+    Create your account and join Come Here.
+  </p>
 
-      <label for="fullname">Full name</label>
-      <input id="fullname" type="text"
-        placeholder="Enter your full name" required maxlength="80">
+  <form id="signupForm">
 
-      <label for="username">Username</label>
-      <input id="username" type="text"
-        placeholder="Choose a username" required
-        minlength="3" maxlength="24"
-        pattern="[A-Za-z0-9_]+">
+    <label for="photo">Profile picture</label>
+    <input id="photo" type="file" accept="image/*">
+    <img id="preview" alt="Profile picture preview">
 
-      <label for="birthdate">Date of birth</label>
-      <input id="birthdate" type="date" required>
+    <label for="fullname">Full name</label>
+    <input
+      id="fullname"
+      type="text"
+      placeholder="Enter your full name"
+      required
+      maxlength="80"
+    >
 
-      <label for="email">Email address</label>
-      <input id="email" type="email"
-        placeholder="Enter your email" required>
+    <label for="username">Username</label>
+    <input
+      id="username"
+      type="text"
+      placeholder="Choose a username"
+      required
+      minlength="3"
+      maxlength="24"
+      pattern="[A-Za-z0-9_]+"
+    >
 
-      <label for="password">Password</label>
-      <input id="password" type="password"
-        placeholder="Create a password" required minlength="8">
+    <label for="birthdate">Date of birth</label>
+    <input
+      id="birthdate"
+      type="date"
+      required
+    >
 
-      <label for="confirmPassword">Confirm password</label>
-      <input id="confirmPassword" type="password"
-        placeholder="Enter password again" required minlength="8">
+    <label for="email">Email address</label>
+    <input
+      id="email"
+      type="email"
+      placeholder="Enter your email"
+      required
+    >
 
-      <button type="submit" id="createButton">
-        Create account
-      </button>
-    </form>
+    <label for="password">Password</label>
+    <input
+      id="password"
+      type="password"
+      placeholder="Create a password"
+      required
+      minlength="8"
+    >
 
-    <div id="message" role="status"></div>
+    <label for="confirmPassword">Confirm password</label>
+    <input
+      id="confirmPassword"
+      type="password"
+      placeholder="Enter password again"
+      required
+      minlength="8"
+    >
 
-    <p class="login-link">
-      Already have an account?
-      <a href="index.html">Log in</a>
-    </p>
-  </main>
+    <button type="submit" id="createButton">
+      Create account
+    </button>
 
-  <script src="supabase.js"></script>
-  <script src="auth.js"></script>
+  </form>
 
-  <script>
-    const photo = document.getElementById("photo");
-    const preview = document.getElementById("preview");
+  <div id="message" role="status"></div>
 
-    photo.addEventListener("change", () => {
-      const file = photo.files[0];
-      if (!file) return;
+  <p class="login-link">
+    Already have an account?
+    <a href="index.html">Log in</a>
+  </p>
 
-      if (!file.type.startsWith("image/")) {
-        photo.value = "";
-        return;
-      }
+</main>
 
-      if (file.size > 5 * 1024 * 1024) {
-        alert("Please choose an image smaller than 5 MB.");
-        photo.value = "";
-        return;
-      }
+<script>
+"use strict";
 
-      preview.src = URL.createObjectURL(file);
-      preview.style.display = "block";
+/* ==================================
+   COME HERE — SIGNUP SYSTEM
+================================== */
+
+const photo = document.getElementById("photo");
+const preview = document.getElementById("preview");
+const message = document.getElementById("message");
+const button = document.getElementById("createButton");
+
+/* PROFILE IMAGE PREVIEW */
+
+photo.addEventListener("change", () => {
+  const file = photo.files[0];
+
+  if (!file) {
+    preview.style.display = "none";
+    return;
+  }
+
+  if (!file.type.startsWith("image/")) {
+    message.textContent = "Please select a valid image.";
+    photo.value = "";
+    return;
+  }
+
+  if (file.size > 5 * 1024 * 1024) {
+    message.textContent = "Image must be smaller than 5 MB.";
+    photo.value = "";
+    return;
+  }
+
+  preview.src = URL.createObjectURL(file);
+  preview.style.display = "block";
+  message.textContent = "";
+});
+
+/* ACCOUNT REGISTRATION */
+
+document.getElementById("signupForm")
+.addEventListener("submit", async (event) => {
+
+  event.preventDefault();
+
+  const fullName =
+    document.getElementById("fullname").value.trim();
+
+  const username =
+    document.getElementById("username").value.trim();
+
+  const dateOfBirth =
+    document.getElementById("birthdate").value;
+
+  const email =
+    document.getElementById("email").value.trim();
+
+  const password =
+    document.getElementById("password").value;
+
+  const confirmPassword =
+    document.getElementById("confirmPassword").value;
+
+  const selectedPhoto = photo.files[0] || null;
+
+  /* CHECK SUPABASE */
+
+  if (
+    !window.isComeHereSupabaseReady ||
+    !window.comeHereSupabase
+  ) {
+    message.textContent =
+      "Supabase is not ready. Check your connection files.";
+    return;
+  }
+
+  /* CHECK PASSWORDS */
+
+  if (password !== confirmPassword) {
+    message.textContent = "Passwords do not match.";
+    return;
+  }
+
+  /* CHECK DATE */
+
+  if (!dateOfBirth) {
+    message.textContent = "Please enter your date of birth.";
+    return;
+  }
+
+  const birthDate = new Date(dateOfBirth + "T00:00:00");
+  const today = new Date();
+  today.setHours(0,0,0,0);
+
+  if (
+    Number.isNaN(birthDate.getTime()) ||
+    birthDate > today
+  ) {
+    message.textContent = "Please enter a valid birth date.";
+    return;
+  }
+
+  /* CHECK AUTH FUNCTION */
+
+  if (
+    typeof window.createComeHereAccount !== "function"
+  ) {
+    message.textContent =
+      "Authentication system is not loaded.";
+    return;
+  }
+
+  button.disabled = true;
+  message.textContent = "Creating your account...";
+
+  try {
+
+    const result = await window.createComeHereAccount({
+
+      fullName: fullName,
+
+      username: username,
+
+      dateOfBirth: dateOfBirth,
+
+      email: email,
+
+      password: password,
+
+      photo: selectedPhoto
+
     });
 
-    document.getElementById("signupForm")
-      .addEventListener("submit", async (event) => {
-        event.preventDefault();
+    if (result.user) {
 
-        const password = document.getElementById("password").value;
-        const confirm = document.getElementById("confirmPassword").value;
-        const message = document.getElementById("message");
+      if (result.session) {
+        message.textContent =
+          "Account created successfully. Opening Come Here...";
 
-        if (password !== confirm) {
-          message.textContent = "Passwords do not match.";
-          return;
-        }
+        window.location.href = "home.html";
 
-        const birthdate = document.getElementById("birthdate").value;
-        if (new Date(birthdate) > new Date()) {
-          message.textContent = "Please enter a valid birth date.";
-          return;
-        }
+      } else {
+        message.textContent =
+          "Account created. Please check your email to confirm your account.";
+      }
 
-        if (typeof window.createComeHereAccount !== "function") {
-          message.textContent =
-            "Account service is not connected yet. We will connect it in the next code part.";
-          return;
-        }
+    } else {
 
-        const button = document.getElementById("createButton");
-        button.disabled = true;
-        message.textContent = "Creating your account...";
+      message.textContent =
+        "Account request completed. Check your email.";
+    }
 
-        try {
-          await window.createComeHereAccount({
-            fullName: document.getElementById("fullname").value.trim(),
-            username: document.getElementById("username").value.trim(),
-            birthdate,
-            email: document.getElementById("email").value.trim(),
-            password,
-            photo: photo.files[0] || null
-          });
+  } catch (error) {
 
-          message.textContent =
-            "Account request submitted. Check your email for verification.";
-        } catch (error) {
-          message.textContent = error.message || "Something went wrong.";
-        } finally {
-          button.disabled = false;
-        }
-      });
-  </script>
+    message.textContent =
+      error.message || "Account creation failed.";
+
+  } finally {
+
+    button.disabled = false;
+
+  }
+
+});
+</script>
 
 </body>
 </html>

@@ -5,7 +5,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Come Here — Login</title>
+
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="supabase.js"></script>
+
 <style>
 :root {
   --bg:#10152B;
@@ -29,8 +32,10 @@ body{
   background:white;box-shadow:0 0 10px var(--blue);
   animation:twinkle 2s infinite alternate;
 }
-@keyframes twinkle{from{opacity:.2;transform:scale(.6)}
-to{opacity:1;transform:scale(1.5)}}
+@keyframes twinkle{
+  from{opacity:.2;transform:scale(.6)}
+  to{opacity:1;transform:scale(1.5)}
+}
 .shooting{
   position:absolute;width:90px;height:2px;
   background:linear-gradient(90deg,transparent,var(--blue),transparent);
@@ -38,7 +43,8 @@ to{opacity:1;transform:scale(1.5)}}
 }
 @keyframes shoot{
   0%{transform:translate(0,0) rotate(-25deg);opacity:0}
-  10%{opacity:1}100%{transform:translate(-500px,300px) rotate(-25deg);opacity:0}
+  10%{opacity:1}
+  100%{transform:translate(-500px,300px) rotate(-25deg);opacity:0}
 }
 .top{
   position:fixed;top:15px;left:15px;right:15px;
@@ -76,8 +82,10 @@ a{color:var(--blue);text-decoration:none}
 .signup{text-align:center;color:var(--muted);margin-top:22px}
 .message{text-align:center;font-size:13px;margin-top:14px;color:var(--blue)}
 button:active{transform:scale(.98)}
+button:disabled{opacity:.6;cursor:not-allowed}
 </style>
 </head>
+
 <body>
 
 <div class="stars" id="stars"></div>
@@ -133,27 +141,30 @@ button:active{transform:scale(.98)}
     <button class="login" type="submit" id="loginButton">Log in</button>
   </form>
 
-  <button class="google" id="googleButton" type="button">Continue with Google</button>
+  <button class="google" id="googleButton" type="button">
+    Continue with Google
+  </button>
 
   <p class="signup">
     <span id="noAccount">Don't have an account?</span>
     <a href="signup.html" id="signupLink">Sign up</a>
   </p>
+
   <div class="message" id="message"></div>
 </main>
 
 <script>
-// 1. SHIRAMWO SUPABASE URL NA ANON KEY VYAWE
-const SUPABASE_URL = "YOUR_SUPABASE_URL";
-const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
+"use strict";
 
-const configured =
-  !SUPABASE_URL.includes("YOUR_") &&
-  !SUPABASE_ANON_KEY.includes("YOUR_");
+/* ==================================
+   COME HERE — SUPABASE CLIENT
+================================== */
 
-const supabase = configured
-  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
-  : null;
+const supabase = window.comeHereSupabase || null;
+
+/* ==================================
+   LANGUAGE TRANSLATIONS
+================================== */
 
 const words = {
  en:{sub:"Connect with people. Share your world.",email:"Email address",pass:"Password",login:"Log in",forgot:"Forgot password?",no:"Don't have an account?",signup:"Sign up",ep:"Enter your email",pp:"Enter your password"},
@@ -180,6 +191,7 @@ const words = {
 
 function setLanguage(code){
  const t=words[code]||words.en;
+
  document.getElementById("subtitle").textContent=t.sub;
  document.getElementById("emailLabel").textContent=t.email;
  document.getElementById("passwordLabel").textContent=t.pass;
@@ -190,7 +202,14 @@ function setLanguage(code){
  document.getElementById("email").placeholder=t.ep;
  document.getElementById("password").placeholder=t.pp;
 }
-document.getElementById("language").addEventListener("change",e=>setLanguage(e.target.value));
+
+document.getElementById("language").addEventListener("change",e=>{
+ setLanguage(e.target.value);
+});
+
+/* ==================================
+   COLOR THEMES
+================================== */
 
 const themes={
  purple:["#10152B","#191F3B","#7957FF","#42C8FF"],
@@ -199,16 +218,22 @@ const themes={
  red:["#241018","#381925","#D94765","#FF9EAC"],
  dark:["#090909","#191919","#555555","#BBBBBB"]
 };
+
 document.getElementById("theme").addEventListener("change",e=>{
  const c=themes[e.target.value];
+
  document.documentElement.style.setProperty("--bg",c[0]);
  document.documentElement.style.setProperty("--panel",c[1]);
  document.documentElement.style.setProperty("--primary",c[2]);
  document.documentElement.style.setProperty("--blue",c[3]);
 });
 
-// Animated stars
+/* ==================================
+   ANIMATED STARS
+================================== */
+
 const starArea=document.getElementById("stars");
+
 for(let i=0;i<45;i++){
  const s=document.createElement("i");
  s.className="star";
@@ -217,45 +242,124 @@ for(let i=0;i<45;i++){
  s.style.animationDelay=Math.random()*3+"s";
  starArea.appendChild(s);
 }
+
 const shooting=document.createElement("i");
 shooting.className="shooting";
 shooting.style.top="35%";
 shooting.style.right="-100px";
 starArea.appendChild(shooting);
 
+/* ==================================
+   LOGIN AND AUTHENTICATION
+================================== */
+
 const message=document.getElementById("message");
-function say(text){message.textContent=text;}
+
+function say(text){
+ message.textContent=text;
+}
+
+function getSupabase(){
+ if(!supabase){
+   say("Supabase is not initialized. Check supabase.js.");
+   return false;
+ }
+ return true;
+}
 
 document.getElementById("loginForm").addEventListener("submit",async e=>{
  e.preventDefault();
- if(!supabase){say("Add your Supabase URL and anon key first.");return;}
+
+ if(!getSupabase()) return;
+
  const email=document.getElementById("email").value.trim();
  const password=document.getElementById("password").value;
+ const button=document.getElementById("loginButton");
+
+ button.disabled=true;
  say("Signing in...");
- const {error}=await supabase.auth.signInWithPassword({email,password});
- if(error){say(error.message);return;}
- location.href="home.html";
+
+ try{
+   const {data,error}=await supabase.auth.signInWithPassword({
+     email,
+     password
+   });
+
+   if(error) throw error;
+
+   if(!data.session){
+     throw new Error("Login session was not created.");
+   }
+
+   say("Login successful. Opening Come Here...");
+   window.location.href="home.html";
+
+ }catch(error){
+   say(error.message||"Login failed.");
+ }finally{
+   button.disabled=false;
+ }
 });
+
+/* ==================================
+   FORGOT PASSWORD
+================================== */
 
 document.getElementById("forgot").addEventListener("click",async e=>{
  e.preventDefault();
- if(!supabase){say("Connect Supabase first.");return;}
+
+ if(!getSupabase()) return;
+
  const email=document.getElementById("email").value.trim();
- if(!email){say("Enter your email address first.");return;}
- const {error}=await supabase.auth.resetPasswordForEmail(email,{
-   redirectTo:location.origin+"/index.html"
- });
- say(error?error.message:"Password reset email sent. Check your inbox.");
+
+ if(!email){
+   say("Enter your email address first.");
+   return;
+ }
+
+ say("Sending password reset email...");
+
+ try{
+   const {error}=await supabase.auth.resetPasswordForEmail(email,{
+     redirectTo:window.location.origin+"/index.html"
+   });
+
+   if(error) throw error;
+
+   say("Password reset email sent. Check your inbox.");
+
+ }catch(error){
+   say(error.message||"Could not send reset email.");
+ }
 });
 
+/* ==================================
+   GOOGLE SIGN IN
+================================== */
+
 document.getElementById("googleButton").addEventListener("click",async()=>{
- if(!supabase){say("Connect Supabase first.");return;}
- const {error}=await supabase.auth.signInWithOAuth({
-   provider:"google",
-   options:{redirectTo:location.origin+"/home.html"}
- });
- if(error)say(error.message);
+ if(!getSupabase()) return;
+
+ const button=document.getElementById("googleButton");
+ button.disabled=true;
+ say("Connecting to Google...");
+
+ try{
+   const {error}=await supabase.auth.signInWithOAuth({
+     provider:"google",
+     options:{
+       redirectTo:window.location.origin+"/home.html"
+     }
+   });
+
+   if(error) throw error;
+
+ }catch(error){
+   say(error.message||"Google sign-in failed.");
+   button.disabled=false;
+ }
 });
 </script>
+
 </body>
 </html>

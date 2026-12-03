@@ -1,12 +1,23 @@
 /* ==================================
    COME HERE — USER PROFILE SYSTEM
-   Part 8
+
+   Matches the live table:
+     profiles(user_id, display_name, avatar_path,
+              username, bio, updated_at)
+
+   user_id is the primary key. There is no "id" column.
+   The date of birth is NOT stored here; it stays private
+   in the sign-up data of the account.
 ================================== */
 
 (function () {
   "use strict";
 
   const TABLE = "profiles";
+
+  const USERNAME_PATTERN = /^[a-z0-9_]{3,20}$/;
+  const NAME_MAX = 80;
+  const BIO_MAX = 300;
 
   function getDB() {
     if (
@@ -19,13 +30,13 @@
     return window.comeHereSupabase;
   }
 
-  // GET LOGGED-IN USER
   async function getCurrentUser() {
     const db = getDB();
 
     const { data, error } = await db.auth.getUser();
 
     if (error) throw error;
+
     if (!data.user) {
       throw new Error("Please login first.");
     }
@@ -33,21 +44,27 @@
     return data.user;
   }
 
-  // GET PROFILE
-  async function getProfile(userId) {
+  function cleanUsername(value) {
+    return String(value || "").trim().toLowerCase();
+  }
+
+  function isDuplicate(error) {
+    return Boolean(
+      error &&
+      (error.code === "23505" ||
+        /duplicate key|already exists/i.test(error.message || ""))
+    );
+  }
+
+  // GET MY PROFILE (returns null when none exists yet)
+  async function getProfile() {
     const db = getDB();
     const user = await getCurrentUser();
-
-    const id = userId || user.id;
-
-    if (id !== user.id) {
-      throw new Error("You can only access your own profile.");
-    }
 
     const { data, error } = await db
       .from(TABLE)
       .select("*")
-      .eq("id", id)
+      .eq("user_id", user.id)
       .maybeSingle();
 
     if (error) throw error;
@@ -55,112 +72,200 @@
     return data;
   }
 
-  // CREATE OR UPDATE PROFILE
-  async function saveProfile(profileData) {
+  // MAKE SURE I HAVE A PROFILE ROW
+  // The database normally creates it when the account is created.
+  // This is the safety net for accounts without one, and for
+  // Google sign-in. It never creates a second row.
+  async function ensureProfile() {
+    const existing = await getProfile();
+
+    if (existing) return existing;
+
+    const db = getDB();
+    const user = await getCurrentUser();
+    const meta = user.user_metadata || {};
+
+    const row = {
+      user_id: user.id,
+      display_name:
+        String(meta.display_name || meta.full_name || meta.name || "")
+          .trim()
+          .slice(0, NAME_MAX) || null
+    };
+
+    const username = cleanUsername(meta.username);
+
+    if (USERNAME_PATTERN.test(username)) {
+      row.username = username;
+    }
+
+    let result = await db.from(TABLE).insert(row).select().single();
+
+    // Username already taken: create the profile without it.
+    if (result.error && isDuplicate(result.error) && row.username) {
+      const withoutUsername = { ...row };
+      delete withoutUsername.username;
+
+      result = await db
+        .from(TABLE)
+        .insert(withoutUsername)
+        .select()
+        .single();
+    }
+
+    // Created by the database a moment ago (race): read it.
+    if (result.error && isDuplicate(result.error)) {
+      const again = await getProfile();
+      if (again) return again;
+    }
+
+    if (result.error) throw result.error;
+
+    return result.data;
+  }
+
+  // CHECK IF A USERNAME IS FREE
+  // Returns true, false, or null when it cannot be checked
+  // (the final guarantee is the database's UNIQUE rule).
+  async function isUsernameAvailable(username) {
+    const db = getDB();
+    const clean = cleanUsername(username);
+
+    if (!USERNAME_PATTERN.test(clean)) return false;
+
+    const { data, error } = await db.rpc("username_available", {
+      check_username: clean
+    });
+
+    if (error || typeof data !== "boolean") return null;
+
+    return data;
+  }
+
+  // CHANGE MY PROFILE (only these fields, only my own row)
+  async function saveProfile(changes) {
     const db = getDB();
     const user = await getCurrentUser();
 
-    const allowedFields = [
-      "full_name",
-      "username",
-      "bio",
-      "avatar_url",
-      "date_of_birth"
-    ];
+    await ensureProfile();
 
-    const profile = {
-      id: user.id,
-      updated_at: new Date().toISOString()
-    };
+    const update = { updated_at: new Date().toISOString() };
 
-    allowedFields.forEach((field) => {
-      if (
-        Object.prototype.hasOwnProperty.call(
-          profileData,
-          field
-        )
-      ) {
-        profile[field] = profileData[field];
+    if (Object.prototype.hasOwnProperty.call(changes, "display_name")) {
+      const name = String(changes.display_name || "").trim();
+
+      if (!name) {
+        throw new Error("Please enter your name.");
       }
-    });
 
-    if (profile.username) {
-      profile.username = profile.username
-        .trim()
-        .toLowerCase();
+      if (name.length > NAME_MAX) {
+        throw new Error("Name must be " + NAME_MAX + " characters or fewer.");
+      }
 
-      if (!/^[a-z0-9_]{3,20}$/.test(profile.username)) {
+      update.display_name = name;
+    }
+
+    if (Object.prototype.hasOwnProperty.call(changes, "username")) {
+      const username = cleanUsername(changes.username);
+
+      if (!USERNAME_PATTERN.test(username)) {
         throw new Error(
-          "Username must be 3–20 characters using letters, numbers or underscores."
+          "Username must be 3–20 characters: lowercase letters, numbers or underscores."
         );
       }
 
-      const available = await isUsernameAvailable(
-        profile.username
-      );
+      update.username = username;
+    }
 
-      if (!available) {
-        throw new Error("This username is already taken.");
+    if (Object.prototype.hasOwnProperty.call(changes, "bio")) {
+      const bio = String(changes.bio || "").trim();
+
+      if (bio.length > BIO_MAX) {
+        throw new Error("Bio must be " + BIO_MAX + " characters or fewer.");
       }
+
+      update.bio = bio;
+    }
+
+    if (Object.prototype.hasOwnProperty.call(changes, "avatar_path")) {
+      const path = changes.avatar_path;
+
+      if (path !== null && !String(path).startsWith(user.id + "/")) {
+        throw new Error("Invalid profile picture.");
+      }
+
+      update.avatar_path = path;
     }
 
     const { data, error } = await db
       .from(TABLE)
-      .upsert(profile, { onConflict: "id" })
+      .update(update)
+      .eq("user_id", user.id)
       .select()
       .single();
 
-    if (error) throw error;
+    if (error) {
+      if (isDuplicate(error)) {
+        throw new Error("This username is already taken.");
+      }
+
+      throw error;
+    }
 
     return data;
   }
 
-  // CHECK USERNAME AVAILABILITY
-  async function isUsernameAvailable(username) {
-    const db = getDB();
-    const user = await getCurrentUser();
+  // CHANGE MY PROFILE PICTURE (private avatars bucket)
+  async function setAvatar(file) {
+    if (!window.ComeHereStorage) {
+      throw new Error("Storage is not loaded.");
+    }
 
-    const cleanUsername = username.trim().toLowerCase();
+    const before = await ensureProfile();
+    const uploaded = await window.ComeHereStorage.uploadAvatar(file);
 
-    const { data, error } = await db
-      .from(TABLE)
-      .select("id")
-      .eq("username", cleanUsername)
-      .neq("id", user.id)
-      .maybeSingle();
+    let saved;
 
-    if (error) throw error;
+    try {
+      saved = await saveProfile({ avatar_path: uploaded.path });
+    } catch (error) {
+      // Do not leave an unused file behind
+      try {
+        await window.ComeHereStorage.remove("avatars", uploaded.path);
+      } catch (cleanupError) {
+        console.warn(cleanupError);
+      }
 
-    return !data;
+      throw error;
+    }
+
+    if (before.avatar_path && before.avatar_path !== uploaded.path) {
+      try {
+        await window.ComeHereStorage.remove("avatars", before.avatar_path);
+      } catch (cleanupError) {
+        console.warn("Come Here: old picture was not removed.", cleanupError);
+      }
+    }
+
+    return saved;
   }
 
-  // UPDATE PROFILE
-  async function updateProfile(profileData) {
-    return saveProfile(profileData);
+  // LINK TO A PROFILE PICTURE (null when there is none)
+  function getAvatarUrl(avatarPath) {
+    if (!window.ComeHereStorage) return Promise.resolve(null);
+
+    return window.ComeHereStorage.getSignedUrl("avatars", avatarPath);
   }
 
-  // DELETE OWN PROFILE
-  async function deleteProfile() {
-    const db = getDB();
-    const user = await getCurrentUser();
-
-    const { error } = await db
-      .from(TABLE)
-      .delete()
-      .eq("id", user.id);
-
-    if (error) throw error;
-
-    return true;
-  }
-
-  // EXPORT PROFILE FUNCTIONS
   window.ComeHereProfile = {
     get: getProfile,
+    ensure: ensureProfile,
     save: saveProfile,
-    update: updateProfile,
-    isUsernameAvailable,
-    delete: deleteProfile
+    update: saveProfile,
+    setAvatar: setAvatar,
+    getAvatarUrl: getAvatarUrl,
+    isUsernameAvailable: isUsernameAvailable,
+    usernamePattern: USERNAME_PATTERN
   };
 
   console.log("Come Here: Profile system loaded.");

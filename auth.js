@@ -19,6 +19,8 @@
     return window.comeHereSupabase;
   }
 
+  const USERNAME_PATTERN = /^[a-z0-9_]{3,20}$/;
+
   // CREATE ACCOUNT
   async function createComeHereAccount(userData) {
     const db = getSupabase();
@@ -28,8 +30,9 @@
       username,
       email,
       password,
-      dateOfBirth
-    } = userData;
+      dateOfBirth,
+      photo
+    } = userData || {};
 
     if (
       !fullName ||
@@ -41,22 +44,82 @@
       throw new Error("Please complete all required fields.");
     }
 
+    // Usernames are always saved in lowercase
+    const cleanUsername = username.trim().toLowerCase();
+
+    if (!USERNAME_PATTERN.test(cleanUsername)) {
+      throw new Error(
+        "Username must be 3–20 characters: lowercase letters, numbers or underscores."
+      );
+    }
+
+    if (password.length < 8) {
+      throw new Error("Password must be at least 8 characters.");
+    }
+
+    // Reject a wrong picture before the account is created
+    if (photo && window.ComeHereStorage) {
+      window.ComeHereStorage.validate(photo, "avatars");
+    }
+
+    // Friendly early check. If the database function is not
+    // installed yet this is skipped; the database UNIQUE rule
+    // still protects the username.
+    try {
+      const { data: free, error: freeError } = await db.rpc(
+        "username_available",
+        { check_username: cleanUsername }
+      );
+
+      if (!freeError && free === false) {
+        throw new Error("This username is already taken.");
+      }
+    } catch (checkError) {
+      if (checkError.message === "This username is already taken.") {
+        throw checkError;
+      }
+    }
+
     const { data, error } = await db.auth.signUp({
       email: email.trim(),
       password: password,
       options: {
         data: {
           full_name: fullName.trim(),
-          username: username.trim(),
+          display_name: fullName.trim(),
+          username: cleanUsername,
           date_of_birth: dateOfBirth
         },
-        emailRedirectTo: window.location.origin
+        emailRedirectTo: window.location.origin + "/home.html"
       }
     });
 
     if (error) throw error;
 
-    return data;
+    // Save the profile picture only when the person is already
+    // signed in. When email confirmation is required there is no
+    // session yet, so the picture can be added from Edit Profile.
+    let photoSaved = false;
+
+    if (
+      data &&
+      data.session &&
+      photo &&
+      window.ComeHereProfile
+    ) {
+      try {
+        await window.ComeHereProfile.ensure();
+        await window.ComeHereProfile.setAvatar(photo);
+        photoSaved = true;
+      } catch (photoError) {
+        console.warn(
+          "Come Here: profile picture was not saved.",
+          photoError
+        );
+      }
+    }
+
+    return { ...data, photoSaved: photoSaved };
   }
 
   // LOGIN
@@ -108,6 +171,18 @@
     return data.session;
   }
 
+  // PROTECTED PAGES: go to the login page when nobody is signed in
+  async function requireComeHereSession() {
+    const session = await getComeHereSession();
+
+    if (!session) {
+      window.location.replace("index.html");
+      return null;
+    }
+
+    return session;
+  }
+
   // LISTEN FOR AUTH CHANGES
   function listenComeHereAuth(callback) {
     const db = getSupabase();
@@ -143,6 +218,7 @@
     logout: logoutComeHere,
     getUser: getComeHereUser,
     getSession: getComeHereSession,
+    requireSession: requireComeHereSession,
     onAuthChange: listenComeHereAuth,
     resendConfirmation: resendComeHereConfirmation
   };

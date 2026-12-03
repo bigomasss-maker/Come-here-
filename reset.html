@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Come Here — New password</title>
+
+<link rel="stylesheet" href="style.css">
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="supabase.js"></script>
+</head>
+
+<body>
+<div class="page-background" style="display:flex;align-items:center;padding:20px;">
+
+  <main class="login-card">
+    <div class="brand text-center">come <span>here</span></div>
+    <p class="text-muted text-center mt-1 mb-3">Choose a new password</p>
+
+    <form id="resetForm" hidden>
+      <div class="form-group">
+        <label for="newPassword">New password</label>
+        <input id="newPassword" type="password" minlength="6"
+               autocomplete="new-password" required>
+      </div>
+
+      <div class="form-group">
+        <label for="confirmPassword">Confirm password</label>
+        <input id="confirmPassword" type="password" minlength="6"
+               autocomplete="new-password" required>
+      </div>
+
+      <button class="btn btn-primary btn-block" id="resetButton" type="submit">
+        Save password
+      </button>
+    </form>
+
+    <div class="message" id="message">Checking your reset link...</div>
+
+    <p class="text-center mt-2">
+      <a class="link-primary" href="index.html">Back to log in</a>
+    </p>
+  </main>
+
+</div>
+
+<script>
+"use strict";
+
+const db = window.comeHereSupabase;
+const form = document.getElementById("resetForm");
+const message = document.getElementById("message");
+
+function say(text, isError) {
+  message.textContent = text;
+  message.className = "message " + (isError ? "message-error" : "message-success");
+}
+
+function showForm() {
+  form.hidden = false;
+  message.textContent = "";
+  message.className = "message";
+}
+
+if (!db) {
+  say("Supabase is not connected. Check supabase.js.", true);
+} else {
+  // The link in the email signs the person in for a short time
+  db.auth.onAuthStateChange((event) => {
+    if (event === "PASSWORD_RECOVERY") showForm();
+  });
+
+  db.auth.getSession().then(({ data }) => {
+    if (data.session) {
+      showForm();
+    } else {
+      // Wait a moment for the recovery event before giving up
+      setTimeout(() => {
+        if (form.hidden) {
+          say("This reset link is not valid or has expired. Request a new one from the log in page.", true);
+        }
+      }, 2000);
+    }
+  });
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const password = document.getElementById("newPassword").value;
+    const confirm = document.getElementById("confirmPassword").value;
+    const button = document.getElementById("resetButton");
+
+    if (password !== confirm) {
+      say("Passwords do not match.", true);
+      return;
+    }
+
+    button.disabled = true;
+
+    try {
+      const { error } = await db.auth.updateUser({ password });
+
+      if (error) throw error;
+
+      say("Password changed. Opening Come Here...");
+      setTimeout(() => window.location.replace("home.html"), 1200);
+    } catch (error) {
+      say(error.message || "Could not change the password.", true);
+      button.disabled = false;
+    }
+  });
+}
+</script>
+
+</body>
+</html>

@@ -1,29 +1,45 @@
-
 /* ==================================
    COME HERE — MEDIA STORAGE
-   PART 12
+   Uses the existing PRIVATE buckets:
+     avatars      profile pictures
+     videos       posts and Reels
+     story-media  Status updates
+
+   Nothing here makes a file public. Files are shown
+   with short-lived signed links (getSignedUrl).
+
+   Every file is saved inside a folder named after the
+   user's id:  <user_id>/<random>.<ext>
+   Supabase Storage policies must enforce the same rule
+   (see migrations/001_auth_profiles.sql).
 ================================== */
 
 (function () {
   "use strict";
 
-  const BUCKET = "come-here-media";
+  const MB = 1024 * 1024;
 
-  const IMAGE_LIMIT = 10 * 1024 * 1024; // 10 MB
-  const VIDEO_LIMIT = 50 * 1024 * 1024; // 50 MB
+  const IMAGE_TYPES = {
+    "image/jpeg": "jpg",
+    "image/png": "png",
+    "image/webp": "webp",
+    "image/gif": "gif"
+  };
 
-  const ALLOWED_IMAGES = [
-    "image/jpeg",
-    "image/png",
-    "image/webp",
-    "image/gif"
-  ];
+  const VIDEO_TYPES = {
+    "video/mp4": "mp4",
+    "video/webm": "webm",
+    "video/quicktime": "mov"
+  };
 
-  const ALLOWED_VIDEOS = [
-    "video/mp4",
-    "video/webm",
-    "video/quicktime"
-  ];
+  // What each bucket accepts
+  const BUCKETS = {
+    avatars: { images: true, videos: false, imageLimit: 5 * MB, videoLimit: 0 },
+    videos: { images: true, videos: true, imageLimit: 10 * MB, videoLimit: 50 * MB },
+    "story-media": { images: true, videos: true, imageLimit: 10 * MB, videoLimit: 50 * MB }
+  };
+
+  const SIGNED_URL_SECONDS = 60 * 60; // 1 hour
 
   function getDB() {
     if (
@@ -50,58 +66,70 @@
     return data.user;
   }
 
-  function getExtension(file) {
-    const extensions = {
-      "image/jpeg": "jpg",
-      "image/png": "png",
-      "image/webp": "webp",
-      "image/gif": "gif",
-      "video/mp4": "mp4",
-      "video/webm": "webm",
-      "video/quicktime": "mov"
-    };
+  function getRules(bucket) {
+    const rules = BUCKETS[bucket];
 
-    return extensions[file.type] || null;
+    if (!rules) {
+      throw new Error("Unknown storage bucket.");
+    }
+
+    return rules;
   }
 
-  // UPLOAD IMAGE OR VIDEO
-  async function uploadMedia(file) {
-    const db = getDB();
-    const user = await getUser();
+  // Checks type and size. Returns { extension, mediaType }.
+  function validateFile(file, bucket) {
+    const rules = getRules(bucket);
 
-    if (!(file instanceof File)) {
+    if (typeof File === "undefined" || !(file instanceof File)) {
       throw new Error("Please select a valid file.");
     }
 
-    const isImage = ALLOWED_IMAGES.includes(file.type);
-    const isVideo = ALLOWED_VIDEOS.includes(file.type);
+    if (IMAGE_TYPES[file.type]) {
+      if (!rules.images) {
+        throw new Error("Only videos can be uploaded here.");
+      }
 
-    if (!isImage && !isVideo) {
-      throw new Error("This image or video format is not supported.");
+      if (file.size > rules.imageLimit) {
+        throw new Error(
+          "Image must not exceed " + rules.imageLimit / MB + " MB."
+        );
+      }
+
+      return { extension: IMAGE_TYPES[file.type], mediaType: "image" };
     }
 
-    if (isImage && file.size > IMAGE_LIMIT) {
-      throw new Error("Image must not exceed 10 MB.");
+    if (VIDEO_TYPES[file.type]) {
+      if (!rules.videos) {
+        throw new Error("Only images can be uploaded here.");
+      }
+
+      if (file.size > rules.videoLimit) {
+        throw new Error(
+          "Video must not exceed " + rules.videoLimit / MB + " MB."
+        );
+      }
+
+      return { extension: VIDEO_TYPES[file.type], mediaType: "video" };
     }
 
-    if (isVideo && file.size > VIDEO_LIMIT) {
-      throw new Error("Video must not exceed 50 MB.");
-    }
+    throw new Error("This image or video format is not supported.");
+  }
 
-    const extension = getExtension(file);
+  // UPLOAD A FILE INTO THE LOGGED-IN USER'S OWN FOLDER
+  // Returns the storage path (not a link). Save the path in the database.
+  async function upload(file, options) {
+    const bucket = (options && options.bucket) || "videos";
 
-    if (!extension) {
-      throw new Error("Invalid file extension.");
-    }
+    const db = getDB();
+    const user = await getUser();
+    const checked = validateFile(file, bucket);
 
-    const fileName =
-      crypto.randomUUID() + "." + extension;
+    const path =
+      user.id + "/" + crypto.randomUUID() + "." + checked.extension;
 
-    const filePath = user.id + "/" + fileName;
-
-    const { data, error } = await db.storage
-      .from(BUCKET)
-      .upload(filePath, file, {
+    const { error } = await db.storage
+      .from(bucket)
+      .upload(path, file, {
         cacheControl: "3600",
         upsert: false,
         contentType: file.type
@@ -109,43 +137,67 @@
 
     if (error) throw error;
 
-    const { data: publicData } = db.storage
-      .from(BUCKET)
-      .getPublicUrl(data.path);
-
     return {
-      path: data.path,
-      media_url: publicData.publicUrl,
-      media_type: isVideo ? "video" : "image",
-      file_name: file.name
+      bucket: bucket,
+      path: path,
+      media_type: checked.mediaType
     };
   }
 
-  // DELETE OWN MEDIA
-  async function deleteMedia(filePath) {
+  // PROFILE PICTURE
+  function uploadAvatar(file) {
+    return upload(file, { bucket: "avatars" });
+  }
+
+  // SHORT-LIVED LINK TO A PRIVATE FILE
+  // Returns null when there is no path or the link cannot be made
+  // (for example when the viewer is not allowed to see the file).
+  async function getSignedUrl(bucket, path, seconds) {
+    if (!path || typeof path !== "string") return null;
+
+    getRules(bucket);
+
+    const db = getDB();
+
+    const { data, error } = await db.storage
+      .from(bucket)
+      .createSignedUrl(path, seconds || SIGNED_URL_SECONDS);
+
+    if (error || !data) return null;
+
+    return data.signedUrl;
+  }
+
+  // DELETE ONE OF MY OWN FILES
+  async function remove(bucket, path) {
+    getRules(bucket);
+
     const db = getDB();
     const user = await getUser();
 
     if (
-      typeof filePath !== "string" ||
-      !filePath.startsWith(user.id + "/")
+      typeof path !== "string" ||
+      !path.startsWith(user.id + "/") ||
+      path.includes("..")
     ) {
       throw new Error("You cannot delete this file.");
     }
 
     const { error } = await db.storage
-      .from(BUCKET)
-      .remove([filePath]);
+      .from(bucket)
+      .remove([path]);
 
     if (error) throw error;
 
     return true;
   }
 
-  // EXPORT FUNCTIONS
   window.ComeHereStorage = {
-    upload: uploadMedia,
-    delete: deleteMedia
+    upload: upload,
+    uploadAvatar: uploadAvatar,
+    getSignedUrl: getSignedUrl,
+    remove: remove,
+    validate: validateFile
   };
 
   console.log("Come Here: Storage system loaded.");

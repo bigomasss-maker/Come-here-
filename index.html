@@ -259,6 +259,15 @@ function say(text){
  message.textContent=text;
 }
 
+// Already logged in? Go straight to the app.
+if(supabase){
+ supabase.auth.getSession().then(({data})=>{
+   if(data && data.session){
+     window.location.replace("home.html");
+   }
+ }).catch(()=>{});
+}
+
 function getSupabase(){
  if(!supabase){
    say("Supabase is not initialized. Check supabase.js.");
@@ -321,7 +330,7 @@ document.getElementById("forgot").addEventListener("click",async e=>{
 
  try{
    const {error}=await supabase.auth.resetPasswordForEmail(email,{
-     redirectTo:window.location.origin+"/index.html"
+     redirectTo:window.location.origin+"/reset.html"
    });
 
    if(error) throw error;

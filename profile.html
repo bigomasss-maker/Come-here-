@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Come Here — Edit profile</title>
+
+<link rel="stylesheet" href="style.css">
+
+<style>
+[hidden]{display:none !important}
+.wrap{width:min(100% - 28px,560px);margin:0 auto;padding:18px 0 60px}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:18px}
+.bar a{color:var(--text-secondary);text-decoration:none;font-weight:700}
+.pic{display:flex;align-items:center;gap:16px;margin-bottom:18px}
+.pic img{width:96px;height:96px;border-radius:50%;object-fit:cover;border:2px solid var(--border);background:var(--surface-light);flex:none}
+.pick{display:inline-flex;align-items:center;min-height:42px;padding:8px 14px;border:1px dashed var(--border);border-radius:var(--radius-md);cursor:pointer;font-weight:700;color:var(--text)}
+.pick input{display:none}
+.hint{margin-top:6px;font-size:13px;color:var(--text-secondary)}
+.count{text-align:right;font-size:12px;color:var(--text-secondary)}
+#status{margin-top:14px;min-height:22px;font-weight:700}
+#status.error{color:var(--danger)}
+#status.ok{color:var(--success,#4ade80)}
+</style>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="supabase.js"></script>
+</head>
+
+<body>
+<div class="page-background">
+<div class="wrap">
+
+  <div class="bar">
+    <a href="home.html" id="backLink">← Back</a>
+    <div class="brand brand-small">come <span>here</span></div>
+  </div>
+
+  <form class="card" id="profileForm" novalidate>
+    <h1 class="section-title" style="font-size:20px;font-weight:800;margin-bottom:16px">Edit profile</h1>
+
+    <div class="pic">
+      <img id="avatar" alt="Profile picture">
+      <div>
+        <label class="pick">
+          <input type="file" id="avatarFile" accept="image/jpeg,image/png,image/webp,image/gif">
+          <span>Change picture</span>
+        </label>
+        <div class="hint">JPG, PNG, WebP or GIF, up to 5 MB.</div>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label for="displayName">Name</label>
+      <input id="displayName" type="text" maxlength="80" autocomplete="name" required>
+    </div>
+
+    <div class="form-group">
+      <label for="username">Username</label>
+      <input id="username" type="text" maxlength="20" autocapitalize="none"
+             autocomplete="off" spellcheck="false">
+      <div class="hint">3–20 characters: lowercase letters, numbers or underscores.</div>
+    </div>
+
+    <div class="form-group">
+      <label for="bio">Bio</label>
+      <textarea id="bio" maxlength="300" placeholder="Write something about yourself"></textarea>
+      <div class="count" id="bioCount">0 / 300</div>
+    </div>
+
+    <button class="btn btn-primary btn-block" id="saveButton" type="submit">Save changes</button>
+
+    <div id="status" role="status" aria-live="polite"></div>
+  </form>
+
+</div>
+</div>
+
+<script src="theme.js"></script>
+<script src="storage.js"></script>
+<script src="auth.js"></script>
+<script src="profile.js"></script>
+
+<script>
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+
+const PLACEHOLDER =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    "<svg xmlns='http://www.w3.org/2000/svg' width='96' height='96'>" +
+    "<rect width='96' height='96' fill='#7957FF'/>" +
+    "<circle cx='48' cy='38' r='16' fill='white' opacity='.9'/>" +
+    "<path d='M16 92c4-22 20-30 32-30s28 8 32 30z' fill='white' opacity='.9'/></svg>"
+  );
+
+let profile = null;
+let previewUrl = null;
+
+function say(text, kind) {
+  const box = $("status");
+  box.textContent = text || "";
+  box.className = kind || "";
+}
+
+function updateCount() {
+  $("bioCount").textContent = $("bio").value.length + " / 300";
+}
+
+async function showAvatar() {
+  $("avatar").src = PLACEHOLDER;
+
+  if (profile && profile.avatar_path) {
+    const url = await window.ComeHereProfile.getAvatarUrl(profile.avatar_path);
+    if (url) $("avatar").src = url;
+  }
+}
+
+function fillForm() {
+  $("displayName").value = profile.display_name || "";
+  $("username").value = profile.username || "";
+  $("bio").value = profile.bio || "";
+  updateCount();
+}
+
+$("username").addEventListener("input", () => {
+  $("username").value = $("username").value
+    .toLowerCase()
+    .replace(/[^a-z0-9_]/g, "")
+    .slice(0, 20);
+});
+
+$("bio").addEventListener("input", updateCount);
+
+/* CHANGE PICTURE: uploaded when the person picks the file */
+
+$("avatarFile").addEventListener("change", async (event) => {
+  const file = event.target.files[0];
+
+  if (!file) return;
+
+  say("Uploading picture...");
+
+  if (previewUrl) URL.revokeObjectURL(previewUrl);
+  previewUrl = URL.createObjectURL(file);
+
+  try {
+    window.ComeHereStorage.validate(file, "avatars");
+    $("avatar").src = previewUrl;
+
+    profile = await window.ComeHereProfile.setAvatar(file);
+    await showAvatar();
+
+    say("Picture updated.", "ok");
+  } catch (error) {
+    say(error.message || "Could not change the picture.", "error");
+    await showAvatar();
+  } finally {
+    event.target.value = "";
+  }
+});
+
+/* SAVE TEXT FIELDS */
+
+$("profileForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+
+  const button = $("saveButton");
+  button.disabled = true;
+  say("Saving...");
+
+  try {
+    const changes = {
+      display_name: $("displayName").value,
+      bio: $("bio").value
+    };
+
+    // Send the username only when it changed or was empty
+    const newUsername = $("username").value.trim().toLowerCase();
+
+    if (newUsername !== (profile.username || "")) {
+      if (!newUsername) {
+        throw new Error("Please choose a username.");
+      }
+
+      changes.username = newUsername;
+    }
+
+    profile = await window.ComeHereProfile.save(changes);
+    fillForm();
+    say("Saved.", "ok");
+  } catch (error) {
+    say(error.message || "Could not save.", "error");
+  } finally {
+    button.disabled = false;
+  }
+});
+
+/* START */
+
+(async function start() {
+  if (!window.isComeHereSupabaseReady || !window.comeHereSupabase) {
+    say("Supabase is not connected. Check supabase.js.", "error");
+    return;
+  }
+
+  try {
+    const session = await window.ComeHereAuth.requireSession();
+
+    if (!session) return;
+
+    profile = await window.ComeHereProfile.ensure();
+    fillForm();
+    await showAvatar();
+  } catch (error) {
+    say(error.message || "Could not load your profile.", "error");
+    $("saveButton").disabled = true;
+  }
+})();
+</script>
+
+</body>
+</html>

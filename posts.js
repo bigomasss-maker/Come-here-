@@ -1,154 +1,76 @@
-/* ==================================
-   COME HERE — POSTS SYSTEM
-   Part 10
-================================== */
-
+/* COME HERE — POSTS AND REELS (table: videos)
+   Posts and Reels share one table; is_reel tells them apart.
+   Who can see a row, and who can like/comment, is decided by the database
+   (migrations/002_content_privacy.sql), not by this file. */
 (function () {
   "use strict";
 
-  const TABLE = "posts";
+  const VISIBILITY = ["everyone", "friends", "only_me"];
+  const db = () => window.comeHereSupabase;
 
-  function getDB() {
-    if (
-      !window.isComeHereSupabaseReady ||
-      !window.comeHereSupabase
-    ) {
-      throw new Error("Supabase is not connected.");
-    }
-
-    return window.comeHereSupabase;
-  }
-
-  async function getCurrentUser() {
-    const db = getDB();
-
-    const { data, error } = await db.auth.getUser();
-
-    if (error) throw error;
-
-    if (!data.user) {
-      throw new Error("Please login first.");
-    }
-
+  async function me() {
+    const { data, error } = await db().auth.getUser();
+    if (error || !data.user) throw new Error("Please login first.");
     return data.user;
   }
 
-  // CREATE POST OR REEL
-  async function createPost(postData) {
-    const db = getDB();
-    const user = await getCurrentUser();
+  // options: { file, description, visibility, isReel, allowComments, allowLikes, allowDownloads, allowSharing }
+  async function create(o) {
+    const user = await me();
+    const visibility = VISIBILITY.includes(o.visibility) ? o.visibility : "friends";
+    const description = String(o.description || "").trim().slice(0, 2000);
 
-    if (!postData || typeof postData !== "object") {
-      throw new Error("Invalid post information.");
-    }
+    if (!o.file && !description) throw new Error("Write something or choose a file.");
+    if (o.isReel && !o.file) throw new Error("A Reel needs a video.");
 
-    const postType = postData.post_type;
-
-    if (!["post", "reel"].includes(postType)) {
-      throw new Error("Choose post or reel.");
-    }
-
-    const content = String(postData.content || "").trim();
-    const mediaUrl = postData.media_url || null;
-    const mediaType = postData.media_type || "text";
-
-    if (!content && !mediaUrl) {
-      throw new Error("Add text or media before posting.");
-    }
-
-    if (content.length > 5000) {
-      throw new Error("Your text is too long.");
-    }
-
-    if (!["text", "image", "video"].includes(mediaType)) {
-      throw new Error("Unsupported media type.");
-    }
-
-    if (mediaUrl) {
-      let parsedUrl;
-
-      try {
-        parsedUrl = new URL(mediaUrl);
-      } catch {
-        throw new Error("Invalid media URL.");
-      }
-
-      if (parsedUrl.protocol !== "https:") {
-        throw new Error("Media URL must use HTTPS.");
+    let uploaded = null;
+    if (o.file) {
+      uploaded = await window.ComeHereStorage.upload(o.file, { bucket: "videos" });
+      if (o.isReel && uploaded.media_type !== "video") {
+        await window.ComeHereStorage.remove("videos", uploaded.path).catch(() => {});
+        throw new Error("A Reel must be a video.");
       }
     }
 
-    if (postType === "reel" && mediaType !== "video") {
-      throw new Error("A Reel must contain a video.");
-    }
-
-    const newPost = {
+    const row = {
       user_id: user.id,
-      content: content,
-      post_type: postType,
-      media_type: mediaType,
-      media_url: mediaUrl
+      title: description.slice(0, 80) || null,
+      description: description || null,
+      visibility: visibility,
+      is_reel: Boolean(o.isReel),
+      allow_comments: o.allowComments !== false,
+      allow_likes: o.allowLikes !== false,
+      allow_downloads: Boolean(o.allowDownloads),
+      allow_sharing: o.allowSharing !== false,
+      storage_path: uploaded ? uploaded.path : null,
+      media_type: uploaded ? uploaded.media_type : null
     };
 
-    const { data, error } = await db
-      .from(TABLE)
-      .insert(newPost)
-      .select()
-      .single();
-
-    if (error) throw error;
-
+    const { data, error } = await db().from("videos").insert(row).select().single();
+    if (error) {
+      if (uploaded) await window.ComeHereStorage.remove("videos", uploaded.path).catch(() => {});
+      throw error;
+    }
     return data;
   }
 
-  // GET MY POSTS
-  async function getMyPosts() {
-    const db = getDB();
-    const user = await getCurrentUser();
-
-    const { data, error } = await db
-      .from(TABLE)
-      .select("*")
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: false });
-
+  // The database only returns rows I am allowed to see.
+  async function list(isReel, limit) {
+    const { data, error } = await db()
+      .from("videos").select("*")
+      .eq("is_reel", Boolean(isReel))
+      .order("created_at", { ascending: false })
+      .limit(limit || 30);
     if (error) throw error;
-
-    return data;
+    return data || [];
   }
 
-  // DELETE MY POST
-  async function deletePost(postId) {
-    const db = getDB();
-    const user = await getCurrentUser();
-
-    if (!postId) {
-      throw new Error("Post ID is required.");
-    }
-
-    const { data, error } = await db
-      .from(TABLE)
-      .delete()
-      .eq("id", postId)
-      .eq("user_id", user.id)
-      .select("id");
-
+  async function remove(post) {
+    const { error } = await db().from("videos").delete().eq("id", post.id);
     if (error) throw error;
-
-    if (!data || data.length === 0) {
-      throw new Error("Post not found or you cannot delete it.");
-    }
-
+    if (post.storage_path) await window.ComeHereStorage.remove("videos", post.storage_path).catch(() => {});
     return true;
   }
 
-  // EXPORT FUNCTIONS
-  window.ComeHerePosts = {
-    create: createPost,
-    getMine: getMyPosts,
-    delete: deletePost
-  };
-
-  console.log("Come Here: Posts system loaded.");
-
+  window.ComeHerePosts = { create, list, remove, VISIBILITY };
 })();

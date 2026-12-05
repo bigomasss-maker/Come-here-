@@ -1,130 +1,33 @@
-
-/* ==================================
-   COME HERE — LIKES SYSTEM
-   PART 15
-================================== */
-
+/* COME HERE — LIKES (table: likes). One like per person per post;
+   "likes off" and visibility are enforced by the database. */
 (function () {
   "use strict";
+  const db = () => window.comeHereSupabase;
 
-  const TABLE = "likes";
-
-  function getDB() {
-    if (
-      !window.isComeHereSupabaseReady ||
-      !window.comeHereSupabase
-    ) {
-      throw new Error("Supabase is not connected.");
-    }
-
-    return window.comeHereSupabase;
-  }
-
-  async function getCurrentUser() {
-    const db = getDB();
-
-    const { data, error } = await db.auth.getUser();
-
+  // Returns { [videoId]: { count, mine } }
+  async function summary(videoIds, myId) {
+    const out = {};
+    videoIds.forEach((id) => { out[id] = { count: 0, mine: false }; });
+    if (!videoIds.length) return out;
+    const { data, error } = await db().from("likes").select("video_id,user_id").in("video_id", videoIds);
     if (error) throw error;
-
-    if (!data.user) {
-      throw new Error("Please login first.");
-    }
-
-    return data.user;
+    (data || []).forEach((l) => {
+      if (!out[l.video_id]) return;
+      out[l.video_id].count += 1;
+      if (l.user_id === myId) out[l.video_id].mine = true;
+    });
+    return out;
   }
 
-  // LIKE A POST
-  async function likePost(postId) {
-    const db = getDB();
-    const user = await getCurrentUser();
+  async function like(videoId, myId) {
+    const { error } = await db().from("likes").insert({ video_id: videoId, user_id: myId });
+    if (error && error.code !== "23505") throw error;
+  }
 
-    if (!postId) {
-      throw new Error("Post ID is required.");
-    }
-
-    const { data, error } = await db
-      .from(TABLE)
-      .upsert(
-        {
-          post_id: postId,
-          user_id: user.id
-        },
-        {
-          onConflict: "post_id,user_id",
-          ignoreDuplicates: true
-        }
-      )
-      .select()
-      .maybeSingle();
-
+  async function unlike(videoId, myId) {
+    const { error } = await db().from("likes").delete().eq("video_id", videoId).eq("user_id", myId);
     if (error) throw error;
-
-    return data;
   }
 
-  // UNLIKE A POST
-  async function unlikePost(postId) {
-    const db = getDB();
-    const user = await getCurrentUser();
-
-    if (!postId) {
-      throw new Error("Post ID is required.");
-    }
-
-    const { error } = await db
-      .from(TABLE)
-      .delete()
-      .eq("post_id", postId)
-      .eq("user_id", user.id);
-
-    if (error) throw error;
-
-    return true;
-  }
-
-  // CHECK IF I LIKED A POST
-  async function hasLiked(postId) {
-    const db = getDB();
-    const user = await getCurrentUser();
-
-    const { data, error } = await db
-      .from(TABLE)
-      .select("id")
-      .eq("post_id", postId)
-      .eq("user_id", user.id)
-      .maybeSingle();
-
-    if (error) throw error;
-
-    return Boolean(data);
-  }
-
-  // GET TOTAL LIKES
-  async function getLikeCount(postId) {
-    const db = getDB();
-
-    const { count, error } = await db
-      .from(TABLE)
-      .select("*", {
-        count: "exact",
-        head: true
-      })
-      .eq("post_id", postId);
-
-    if (error) throw error;
-
-    return count || 0;
-  }
-
-  // EXPORT FUNCTIONS
-  window.ComeHereLikes = {
-    like: likePost,
-    unlike: unlikePost,
-    hasLiked: hasLiked,
-    count: getLikeCount
-  };
-
-  console.log("Come Here: Likes system loaded.");
-
+  window.ComeHereLikes = { summary, like, unlike };
 })();

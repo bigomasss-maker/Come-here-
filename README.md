@@ -8,52 +8,47 @@ A social app in plain HTML, CSS and JavaScript on Supabase
 | Series | Topic | State |
 | --- | --- | --- |
 | 1 | Audit and foundation | done |
-| 2 | Authentication and profiles | **this branch** |
-| 3–8 | Home and Status, Posts and Reels, Friends, Chat, Notifications and Settings, Testing | not started |
+| 2 | Authentication and profiles | done, tested on a mock backend |
+| 3-7 | Home and Status, Posts and Reels, Friends, Chat, Notifications, Settings | written, tested on a mock database and mock backend, **not yet run on the live Supabase project** |
+| 8 | Final testing on the live project | open (needs you: run the SQL, then try the app) |
 
-## Pages
+## Pages and scripts
 
 | File | Purpose |
 | --- | --- |
-| `index.html` | Log in (email, Google, forgot password) |
-| `signup.html` | Create an account |
-| `reset.html` | Choose a new password after the reset email |
+| `index.html`, `signup.html`, `reset.html` | Log in, create account, new password |
 | `profile.html` | Edit profile (name, username, bio, picture) |
-| `home.html` | **Temporary** page for Series 2. Replaced in Series 3. |
+| `home.html` + `home.css` + `home.js` | The app: Home (Status + feed), Reels, Create, Chat, Settings; header with search, friends and notifications |
+| `posts.js`, `feed.js`, `likes.js`, `comments.js` | Posts and Reels (table `videos`) |
+| `friends.js`, `chat.js`, `status.js`, `notifications.js` | Friends, private chat, 24-hour Status, notifications |
+| `ui.js`, `app-text.js` | Helpers and screen text (English complete; other languages fall back to English until translated) |
 
 ## Database: read before running any SQL
 
-The live database does **not** match the older SQL files in the root
-of this repository. Do **not** run these: `database.sql`, `posts.sql`,
-`likes.sql`, `comments.sql`, `friends.sql`, `storage.sql`.
-They describe tables and a public storage bucket that the live project
-does not use, and some of their access rules are too open. They stay in
-the repository only until they are replaced (Series 4 and 5).
+The live database does **not** match the older SQL files in the root of
+this repository. Do **not** run these: `database.sql`, `posts.sql`,
+`likes.sql`, `comments.sql`, `friends.sql`, `storage.sql`. They describe
+tables and a public bucket the live project does not use and some rules
+are too open. They are kept only for history and can be deleted.
 
-The live tables (from the project brief) are `profiles`, `videos`,
-`likes`, `comments`, `friend_requests`, `friendships`, `messages`,
-`stories`, with private buckets `avatars`, `videos`, `story-media`.
-`profiles` uses `user_id`, `display_name`, `avatar_path`, `username`,
-`bio`, `updated_at`.
+Run these by hand in the Supabase SQL Editor, in order, after reading
+them. Each is one transaction (all or nothing) and safe to run again:
 
-New changes go in `migrations/`, are additive, and are run by hand in the
-Supabase SQL Editor after you have read them.
+1. `migrations/001_auth_profiles.sql`: profile creation, username check, profile rules, avatars bucket.
+2. `migrations/002_content_privacy.sql`: Everyone / Friends / Only me, allow comments / likes, 24-hour Status, storage rules for `videos` and `story-media`. **Replaces** all existing access rules on `videos`, `likes`, `comments`, `stories`.
+3. `migrations/003_friends_chat_notifications.sql`: friend functions, chat rules, notifications. **Replaces** all existing access rules on `friend_requests`, `friendships`, `messages`.
 
-### Series 2 migration
+Assumptions to check against your database (section 0 of each file has
+read-only queries): `friend_requests.status` uses `pending`, `accepted`,
+`declined`; `videos.visibility` uses `everyone`, `friends`, `only_me`
+(old `public`/`private` values are converted).
 
-`migrations/001_auth_profiles.sql`
-
-1. Check section 0 of the file against your database.
-2. Run the file once. It is safe to run again.
-
-It adds: automatic profile creation for new accounts (can never block
-sign-up), `username_available()` for the sign-up page, "own row" rules on
-`profiles`, and rules for the private `avatars` bucket.
-
-Until it is run the app still works: the profile is created by the page
-on first visit, and the username check is skipped (the database UNIQUE
-rule still stops duplicates). Picture upload to `avatars` needs the storage
-rules, so run the migration before testing pictures.
+Behaviour worth knowing:
+- Names and pictures are shown only to the owner and accepted friends; search shows usernames only.
+- Friend changes happen only through database functions, never directly from the browser.
+- Unfriending permanently deletes the conversation for both people.
+- Chat and notifications refresh by polling (about 4 s and 30 s), not Realtime.
+- "Sharing" shares the app link only; private posts stay private.
 
 ## Supabase settings
 
@@ -76,6 +71,6 @@ Open <http://localhost:8000>.
 
 ## Language
 
-`language.js` has 17 languages. Kirundi (`rn`) and Kinyarwanda (`rw`) are
-separate. `profile.html` and `home.html` are in English until the settings
-and translation work in Series 7.
+`language.js` has 20 languages. Kirundi (`rn`) and Kinyarwanda (`rw`) are
+separate. Login and sign-up are translated; `profile.html` and the app
+screens (`app-text.js`) are English until native speakers add text.

@@ -1,199 +1,39 @@
-
-/* ==================================
-   COME HERE — FRIENDS SYSTEM
-   PART 19
-================================== */
-
+/* COME HERE — FRIENDS
+   All changes go through database functions (migrations/003): the browser
+   cannot write to friend_requests or friendships directly. */
 (function () {
   "use strict";
+  const db = () => window.comeHereSupabase;
 
-  const TABLE = "friendships";
-
-  function getDB() {
-    if (
-      !window.isComeHereSupabaseReady ||
-      !window.comeHereSupabase
-    ) {
-      throw new Error("Supabase is not connected.");
-    }
-
-    return window.comeHereSupabase;
-  }
-
-  async function getCurrentUser() {
-    const db = getDB();
-
-    const { data, error } = await db.auth.getUser();
-
-    if (error) throw error;
-
-    if (!data.user) {
-      throw new Error("Please login first.");
-    }
-
-    return data.user;
-  }
-
-  // SEND FRIEND REQUEST
-  async function sendRequest(friendId) {
-    const db = getDB();
-    const user = await getCurrentUser();
-
-    if (!friendId || friendId === user.id) {
-      throw new Error("Invalid friend.");
-    }
-
-    const { data: existing, error: checkError } = await db
-      .from(TABLE)
-      .select("id,status")
-      .or(
-        `and(user_id.eq.${user.id},friend_id.eq.${friendId}),and(user_id.eq.${friendId},friend_id.eq.${user.id})`
-      );
-
-    if (checkError) throw checkError;
-
-    if (existing && existing.length > 0) {
-      throw new Error("A friendship or request already exists.");
-    }
-
-    const { data, error } = await db
-      .from(TABLE)
-      .insert({
-        user_id: user.id,
-        friend_id: friendId,
-        status: "pending"
-      })
-      .select()
-      .single();
-
-    if (error) throw error;
-
+  async function rpc(name, args) {
+    const { data, error } = await db().rpc(name, args);
+    if (error) throw new Error(error.message || "Request failed.");
     return data;
   }
 
-  // ACCEPT FRIEND REQUEST
-  async function acceptRequest(requestId) {
-    const db = getDB();
-    const user = await getCurrentUser();
+  const search = (q) => rpc("search_users", { q: String(q || "") });
+  const send = (userId) => rpc("send_friend_request", { target: userId });
+  const respond = (requestId, accept) => rpc("respond_friend_request", { request_id: requestId, accept: Boolean(accept) });
+  const cancel = (requestId) => rpc("cancel_friend_request", { request_id: requestId });
+  const remove = (userId) => rpc("remove_friend", { other: userId });
 
-    const { data, error } = await db
-      .from(TABLE)
-      .update({
-        status: "accepted",
-        updated_at: new Date().toISOString()
-      })
-      .eq("id", requestId)
-      .eq("friend_id", user.id)
-      .eq("status", "pending")
-      .select()
-      .single();
-
+  // Ids of my accepted friends
+  async function friendIds(myId) {
+    const { data, error } = await db().from("friendships").select("user_id,friend_id");
     if (error) throw error;
-
-    return data;
+    return (data || []).map((f) => (f.user_id === myId ? f.friend_id : f.user_id));
   }
 
-  // REJECT FRIEND REQUEST
-  async function rejectRequest(requestId) {
-    const db = getDB();
-    const user = await getCurrentUser();
-
-    const { data, error } = await db
-      .from(TABLE)
-      .delete()
-      .eq("id", requestId)
-      .eq("friend_id", user.id)
-      .eq("status", "pending")
-      .select("id");
-
+  // Pending requests: { incoming:[...], outgoing:[...] }
+  async function pending(myId) {
+    const { data, error } = await db().from("friend_requests").select("*").eq("status", "pending");
     if (error) throw error;
-
-    if (!data || data.length === 0) {
-      throw new Error("Request not found.");
-    }
-
-    return true;
+    const rows = data || [];
+    return {
+      incoming: rows.filter((r) => r.receiver_id === myId),
+      outgoing: rows.filter((r) => r.sender_id === myId)
+    };
   }
 
-  // GET INCOMING REQUESTS
-  async function getIncomingRequests() {
-    const db = getDB();
-    const user = await getCurrentUser();
-
-    const { data, error } = await db
-      .from(TABLE)
-      .select("*")
-      .eq("friend_id", user.id)
-      .eq("status", "pending")
-      .order("created_at", { ascending: false });
-
-    if (error) throw error;
-
-    return data || [];
-  }
-
-  // GET MY FRIENDS
-  async function getFriends() {
-    const db = getDB();
-    const user = await getCurrentUser();
-
-    const { data, error } = await db
-      .from(TABLE)
-      .select("*")
-      .eq("status", "accepted")
-      .or(
-        `user_id.eq.${user.id},friend_id.eq.${user.id}`
-      );
-
-    if (error) throw error;
-
-    return (data || []).map((friendship) => ({
-      friendship_id: friendship.id,
-      friend_id:
-        friendship.user_id === user.id
-          ? friendship.friend_id
-          : friendship.user_id,
-      created_at: friendship.created_at
-    }));
-  }
-
-  // REMOVE FRIEND
-  async function removeFriend(friendId) {
-    const db = getDB();
-    const user = await getCurrentUser();
-
-    if (!friendId || friendId === user.id) {
-      throw new Error("Invalid friend.");
-    }
-
-    const { data, error } = await db
-      .from(TABLE)
-      .delete()
-      .eq("status", "accepted")
-      .or(
-        `and(user_id.eq.${user.id},friend_id.eq.${friendId}),and(user_id.eq.${friendId},friend_id.eq.${user.id})`
-      )
-      .select("id");
-
-    if (error) throw error;
-
-    if (!data || data.length === 0) {
-      throw new Error("Friendship not found.");
-    }
-
-    return true;
-  }
-
-  // EXPORT FUNCTIONS
-  window.ComeHereFriends = {
-    sendRequest,
-    acceptRequest,
-    rejectRequest,
-    getIncomingRequests,
-    getFriends,
-    removeFriend
-  };
-
-  console.log("Come Here: Friends system loaded.");
-
+  window.ComeHereFriends = { search, send, respond, cancel, remove, friendIds, pending };
 })();

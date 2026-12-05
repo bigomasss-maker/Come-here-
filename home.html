@@ -4,124 +4,78 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Come Here</title>
-
 <link rel="stylesheet" href="style.css">
-
-<!--
-  TEMPORARY HOME PAGE (Series 2).
-  It only confirms that login works and links to Edit Profile.
-  The real Home (header, Status, feed, bottom navigation)
-  is built in Series 3 and will replace this file.
--->
-
-<style>
-[hidden]{display:none !important}
-.wrap{width:min(100% - 28px,560px);margin:0 auto;padding:18px 0 60px}
-.bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:18px}
-.me{display:flex;align-items:center;gap:16px}
-.me img{width:80px;height:80px;border-radius:50%;object-fit:cover;border:2px solid var(--border);background:var(--surface-light);flex:none}
-.me h1{font-size:20px;font-weight:800}
-.me p{color:var(--text-secondary)}
-.actions{display:grid;gap:10px;margin-top:20px}
-.actions a{text-decoration:none;text-align:center}
-#status{margin-top:14px;font-weight:700}
-#status.error{color:var(--danger)}
-</style>
-
+<link rel="stylesheet" href="home.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase.js"></script>
 </head>
-
 <body>
-<div class="page-background">
-<div class="wrap">
 
-  <div class="bar">
-    <div class="brand brand-small">come <span>here</span></div>
-    <button class="btn btn-outline" id="logoutButton" type="button">Log out</button>
-  </div>
+<header class="app-header">
+  <div class="brand brand-small">come <span>here</span></div>
+  <button class="icon-btn" id="btnSearch" type="button" aria-label="Search">🔍</button>
+  <button class="icon-btn" id="btnPlus" type="button" aria-label="Friends">➕</button>
+  <button class="icon-btn" id="btnBell" type="button" aria-label="Notifications">🔔<span class="dot" id="bellDot" hidden>0</span></button>
+</header>
 
-  <section class="card">
-    <div class="me">
-      <img id="avatar" alt="Profile picture">
-      <div>
-        <h1 id="name">Welcome</h1>
-        <p id="username"></p>
-      </div>
-    </div>
-
-    <div class="actions">
-      <a class="btn btn-primary" href="profile.html">Edit profile</a>
-    </div>
-
-    <div id="status" role="status"></div>
+<main>
+  <section class="view" id="view-home">
+    <div class="status-strip" id="statusStrip" aria-label="Status"></div>
+    <div id="feed"></div>
   </section>
+  <section class="view" id="view-reels" hidden><div id="reelList"></div></section>
+  <section class="view" id="view-chat" hidden><div id="chatList"></div></section>
+  <section class="view" id="view-settings" hidden>
+    <a class="setting" href="profile.html"><span id="tEditProfile">Edit profile</span><span>›</span></a>
+    <div class="setting"><label for="language" id="tLanguage">Language</label>
+      <select id="language">
+        <option value="en">🌍 English</option><option value="rn">Kirundi</option><option value="sw">Kiswahili</option>
+        <option value="zu">isiZulu</option><option value="xh">isiXhosa</option><option value="af">Afrikaans</option>
+        <option value="ha">Hausa</option><option value="yo">Yorùbá</option><option value="ig">Igbo</option>
+        <option value="am">Amharic</option><option value="so">Somali</option><option value="om">Oromo</option>
+        <option value="ar">Arabic</option><option value="fr">Français</option><option value="pt">Português</option>
+        <option value="sn">Shona</option><option value="rw">Kinyarwanda</option><option value="ln">Lingala</option>
+        <option value="st">Sesotho</option><option value="tn">Setswana</option>
+      </select></div>
+    <div class="setting"><label for="theme" id="tTheme">Theme</label>
+      <select id="theme">
+        <option value="purple">🟣 Purple</option><option value="blue">🔵 Blue</option><option value="green">🟢 Green</option>
+        <option value="red">🔴 Red</option><option value="dark">⚫ Dark</option>
+      </select></div>
+    <div class="setting"><label for="defPrivacy" id="tDefPrivacy">Default privacy for new posts</label>
+      <select id="defPrivacy"><option value="everyone"></option><option value="friends"></option><option value="only_me"></option></select></div>
+    <div class="setting"><label for="holdToggle" id="tHold">Hold 3 seconds before sending a friend request</label>
+      <input type="checkbox" id="holdToggle"></div>
+    <button class="setting" id="btnLogout" type="button"><span id="tLogout">Log out</span><span>⎋</span></button>
+  </section>
+</main>
 
-</div>
-</div>
+<nav class="bottom-nav" aria-label="Main"><div class="inner">
+  <button class="nav-btn on" data-tab="home" type="button"><span class="ic">🏠</span><span data-t="home">Home</span></button>
+  <button class="nav-btn" data-tab="reels" type="button"><span class="ic">🎬</span><span data-t="reels">Reels</span></button>
+  <button class="nav-btn plus" id="btnCreate" type="button"><span class="ic">+</span><span data-t="create">Create</span></button>
+  <button class="nav-btn" data-tab="chat" type="button"><span class="ic">💬</span><span data-t="chat">Chat</span></button>
+  <button class="nav-btn" data-tab="settings" type="button"><span class="ic">⚙️</span><span data-t="settings">Settings</span></button>
+</div></nav>
 
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<input type="file" id="statusFile" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime" hidden>
+
+<script src="language.js"></script>
 <script src="theme.js"></script>
 <script src="storage.js"></script>
 <script src="auth.js"></script>
 <script src="profile.js"></script>
-
-<script>
-"use strict";
-
-const $ = (id) => document.getElementById(id);
-
-const PLACEHOLDER =
-  "data:image/svg+xml;utf8," +
-  encodeURIComponent(
-    "<svg xmlns='http://www.w3.org/2000/svg' width='96' height='96'>" +
-    "<rect width='96' height='96' fill='#7957FF'/>" +
-    "<circle cx='48' cy='38' r='16' fill='white' opacity='.9'/>" +
-    "<path d='M16 92c4-22 20-30 32-30s28 8 32 30z' fill='white' opacity='.9'/></svg>"
-  );
-
-$("avatar").src = PLACEHOLDER;
-
-$("logoutButton").addEventListener("click", async () => {
-  try {
-    await window.ComeHereAuth.logout();
-  } catch (error) {
-    console.warn(error);
-  }
-
-  window.location.replace("index.html");
-});
-
-(async function start() {
-  if (!window.isComeHereSupabaseReady || !window.comeHereSupabase) {
-    $("status").textContent = "Supabase is not connected. Check supabase.js.";
-    $("status").className = "error";
-    return;
-  }
-
-  try {
-    const session = await window.ComeHereAuth.requireSession();
-
-    if (!session) return;
-
-    window.ComeHereAuth.onAuthChange((event) => {
-      if (event === "SIGNED_OUT") window.location.replace("index.html");
-    });
-
-    const profile = await window.ComeHereProfile.ensure();
-
-    $("name").textContent = profile.display_name || "Welcome";
-    $("username").textContent = profile.username ? "@" + profile.username : "";
-
-    if (profile.avatar_path) {
-      const url = await window.ComeHereProfile.getAvatarUrl(profile.avatar_path);
-      if (url) $("avatar").src = url;
-    }
-  } catch (error) {
-    $("status").textContent = error.message || "Could not load your profile.";
-    $("status").className = "error";
-  }
-})();
-</script>
-
+<script src="app-text.js"></script>
+<script src="ui.js"></script>
+<script src="posts.js"></script>
+<script src="likes.js"></script>
+<script src="comments.js"></script>
+<script src="friends.js"></script>
+<script src="feed.js"></script>
+<script src="status.js"></script>
+<script src="chat.js"></script>
+<script src="notifications.js"></script>
+<script src="home.js"></script>
 </body>
 </html>
